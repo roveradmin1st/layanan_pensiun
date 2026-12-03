@@ -18,7 +18,22 @@ const CLS = { DRAFT: "bg-slate-100 text-slate-600", SUBMITTED: "bg-[#5720B8]/10 
 const Badge = ({ s }) => <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${CLS[s]}`} data-testid={`claim-status-${s}`}>{s}</span>;
 const sel = "h-10 w-full rounded-md border border-input bg-white px-3 text-sm";
 
+function isDirectSmRecord(item) {
+  if (!item) return false;
+  if (item.owner_type === "sales_manager") return true;
+  if (item.owner_type === "marketing") return false;
+  return Boolean(item.sales_manager_id && (!item.marketing_id || item.marketing_id === item.sales_manager_id));
+}
+
+function ownerLabel(item) {
+  if (isDirectSmRecord(item)) {
+    return `Milik SM: ${item.sales_manager_name || "Sales Manager"}`;
+  }
+  return item?.marketing_name || "-";
+}
+
 function CreateDialog({ open, onOpenChange, onSaved }) {
+  const { user } = useAuth();
   const [apps, setApps] = useState([]);
   const [v, setV] = useState({ application_id: "", credit_no: "", notes: "" });
   const [file, setFile] = useState(null);
@@ -36,13 +51,19 @@ function CreateDialog({ open, onOpenChange, onSaved }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="claim-create-dialog">
         <DialogHeader><DialogTitle className="font-display">Pengajuan Klaim Insentif</DialogTitle></DialogHeader>
-        {!apps.length ? <p className="text-sm text-slate-500">Belum ada pengajuan berstatus BOOKING/LIVE yang dapat diklaim.</p> : (
+        {!apps.length ? (
+          <p className="text-sm text-slate-500">
+            {user?.role === "sales_manager"
+              ? "Belum ada pengajuan mandiri milik Anda berstatus BOOKING/LIVE yang dapat diklaim (klaim tim marketing diajukan oleh Marketing terkait)."
+              : "Belum ada pengajuan berstatus BOOKING/LIVE yang dapat diklaim."}
+          </p>
+        ) : (
           <form onSubmit={submit} className="space-y-4">
             <div className="space-y-1.5"><Label>Referensi leads / pengajuan *</Label>
               <select required className={sel} value={v.application_id} onChange={(e) => setV({ ...v, application_id: e.target.value })} data-testid="claim-app-select">
                 <option value="">— Pilih —</option>{apps.map((a) => <option key={a.id} value={a.id}>{a.app_no} • {a.lead_name} • {a.bank_name}</option>)}</select></div>
             {app && <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F5F6FA] p-3 text-xs"><span>Nasabah: <b>{app.lead_name}</b></span><span>Bank: <b>{app.bank_name}</b></span>
-              <span>Marketing: <b>{app.marketing_name}</b></span><span>Cabang: <b>{app.branch}</b></span><span>Tgl booking: <b>{fmtDate(app.booking?.date)}</b></span><span>No. kredit bank: <b>{app.booking?.credit_no}</b></span></div>}
+              <span>Pemilik: <b>{ownerLabel(app)}</b></span><span>Cabang: <b>{app.branch}</b></span><span>Tgl booking: <b>{fmtDate(app.booking?.date)}</b></span><span>No. kredit bank: <b>{app.booking?.credit_no}</b></span></div>}
             <div className="space-y-1.5"><Label>Nomor kredit nasabah</Label><Input value={v.credit_no} placeholder={app?.booking?.credit_no} onChange={(e) => setV({ ...v, credit_no: e.target.value })} data-testid="claim-credit-input" /></div>
             <div className="space-y-1.5"><Label>Bukti booking (foto akad JPG/PNG/PDF)</Label><Input type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={(e) => setFile(e.target.files[0] || null)} data-testid="claim-proof-input" /></div>
             <div className="space-y-1.5"><Label>Catatan</Label><Textarea value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} data-testid="claim-notes-input" /></div>
@@ -66,6 +87,9 @@ function ClaimDetail({ claim, onClose, onChanged }) {
   const isMarketing = user?.role === "marketing";
   const isBranchAdmin = user?.role === "admin_branch";
   const isSalesManager = user?.role === "sales_manager";
+  const isOwnDirectSmClaim = isSalesManager && isDirectSmRecord(c);
+  const canClaimantEdit = isMarketing || isOwnDirectSmClaim;
+  const isReadOnlySmTeamClaim = isSalesManager && !isOwnDirectSmClaim;
   const admin = isAdmin(user);
   const s = c.status;
 
@@ -169,7 +193,7 @@ function ClaimDetail({ claim, onClose, onChanged }) {
           )}
         </div>
         <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F5F6FA] p-3 text-xs">
-          <span>Pengajuan: <b>{c.app_no}</b></span><span>Bank: <b>{c.bank_name}</b></span><span>Marketing: <b>{c.marketing_name}</b></span><span>Cabang: <b>{c.branch}</b></span>
+          <span>Pengajuan: <b>{c.app_no}</b></span><span>Bank: <b>{c.bank_name}</b></span><span>{isDirectSmRecord(c) ? "Pemilik" : "Marketing"}: <b>{ownerLabel(c)}</b></span><span>Cabang: <b>{c.branch}</b></span>
           <span>Tgl booking: <b>{fmtDate(c.booking_date)}</b></span><span>No. kredit: <b>{c.credit_no || "-"}</b></span>
           {c.revision_note && <span className="col-span-2 text-[#B5620A]">Revisi: {c.revision_note}</span>}
           {c.reject_reason && <span className="col-span-2 text-red-700">Ditolak: {c.reject_reason}</span>}
@@ -179,15 +203,15 @@ function ClaimDetail({ claim, onClose, onChanged }) {
           {c.booking_proof && <Button size="sm" variant="outline" onClick={() => openFile(`/claims/${c.id}/file/booking`)} data-testid="view-booking-proof"><FileText className="mr-1.5 h-4 w-4" />Bukti booking</Button>}
           {c.payment_proof && <Button size="sm" variant="outline" onClick={() => openFile(`/claims/${c.id}/file/payment`)} data-testid="view-payment-proof"><FileText className="mr-1.5 h-4 w-4" />Bukti transaksi</Button>}
         </div>
-        {isSalesManager && (
+        {isReadOnlySmTeamClaim && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" data-testid="claim-sm-readonly">
             Sales Manager memiliki akses pantau (read-only) pada klaim insentif tim marketing.
           </div>
         )}
-        {!["PAID", "REJECTED"].includes(s) && !isSalesManager && (
+        {!["PAID", "REJECTED"].includes(s) && !isReadOnlySmTeamClaim && (
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <Label className="text-xs font-semibold text-slate-700">
-              Catatan {(isSuperOrOps || admin) && "(wajib untuk revisi/penolakan)"}
+              Catatan {isSuperOrOps && "(wajib untuk revisi/penolakan)"}
             </Label>
             <Textarea
               value={note}
@@ -242,7 +266,7 @@ function ClaimDetail({ claim, onClose, onChanged }) {
                 />
               </div>
             )}
-            {isMarketing && ["DRAFT", "REVISION"].includes(s) && (
+            {canClaimantEdit && ["DRAFT", "REVISION"].includes(s) && (
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700">
                   Ganti bukti booking
@@ -258,8 +282,8 @@ function ClaimDetail({ claim, onClose, onChanged }) {
 
             {/* Tombol Aksi */}
             <div className="flex flex-wrap items-center gap-2 pt-2">
-              {/* Marketing aksi di DRAFT/REVISION */}
-              {isMarketing && ["DRAFT", "REVISION"].includes(s) && (
+              {/* Marketing atau SM Pemilik Pengajuan Mandiri aksi di DRAFT/REVISION */}
+              {canClaimantEdit && ["DRAFT", "REVISION"].includes(s) && (
                 <>
                   <Button variant="outline" disabled={busy} onClick={replace} data-testid="claim-replace-proof">
                     Simpan Bukti
@@ -399,7 +423,7 @@ export default function Claims() {
                 Otoritas: Multi Mitra (All Bank)
               </span>
             ) : null}
-            {user.role === "marketing" && (
+            {["marketing", "sales_manager"].includes(user.role) && (
               <CtaButton onClick={() => setCreate(true)} data-testid="new-claim-button">
                 <Plus className="mr-2 h-4 w-4" />Ajukan Klaim
               </CtaButton>
@@ -456,7 +480,7 @@ export default function Claims() {
                   <TableCell className="font-semibold text-[#351080]">{c.claim_no}</TableCell>
                   <TableCell className="font-medium text-[#17223B]">{c.lead_name}</TableCell>
                   <TableCell>{c.bank_name}</TableCell>
-                  <TableCell>{c.marketing_name}</TableCell>
+                  <TableCell>{ownerLabel(c)}</TableCell>
                   <TableCell>{c.branch}</TableCell>
                   <TableCell className="lp-num">{fmtDate(c.booking_date)}</TableCell>
                   <TableCell className="lp-num">
@@ -483,7 +507,7 @@ export default function Claims() {
               title={c.claim_no}
               subtitle={c.lead_name}
               badge={<Badge s={c.status} />}
-              meta={[c.bank_name, c.marketing_name, fmtDate(c.booking_date)]}
+              meta={[c.bank_name, ownerLabel(c), fmtDate(c.booking_date)]}
             >
               <div className="mt-2 flex items-center justify-between rounded-lg bg-slate-50 p-2 text-xs">
                 <span className="text-slate-500">Nominal Insentif:</span>

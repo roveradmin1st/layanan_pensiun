@@ -485,6 +485,38 @@ function resolveSmForMarketing(store, marketingUser, fallbackSmId = null, fallba
   return { sales_manager_id: null, sales_manager_name: null };
 }
 
+function resolveAssignedMarketingUser(store, userId) {
+  if (!userId || !store?.users) return null;
+  return store.users.find((u) => u.id === userId && u.role === "marketing") || null;
+}
+
+function isDirectSmApplication(store, appItem) {
+  if (!appItem) return false;
+  if (appItem.owner_type === "sales_manager") return true;
+  if (appItem.owner_type === "marketing") return false;
+  if (!appItem.sales_manager_id) return false;
+  if (!appItem.marketing_id) return true;
+  if (appItem.marketing_id === appItem.sales_manager_id) return true;
+  const mkt = store?.users?.find((u) => u.id === appItem.marketing_id);
+  if (mkt && mkt.role === "sales_manager") return true;
+  return false;
+}
+
+function isDirectSmClaim(store, claim) {
+  if (!claim) return false;
+  if (claim.owner_type === "sales_manager") return true;
+  if (claim.owner_type === "marketing") return false;
+  if (claim.application_id && store?.applications) {
+    const appItem = store.applications.find((a) => a.id === claim.application_id);
+    if (appItem && isDirectSmApplication(store, appItem)) return true;
+  }
+  if (!claim.sales_manager_id) return false;
+  if (!claim.marketing_id || claim.marketing_id === claim.sales_manager_id) return true;
+  const mkt = store?.users?.find((u) => u.id === claim.marketing_id);
+  if (mkt && mkt.role === "sales_manager") return true;
+  return false;
+}
+
 function canBsiUserAccessLead(user, lead, store = getStore()) {
   if (!isBsiScopedUser(user)) return true;
   if (!lead) return false;
@@ -573,7 +605,7 @@ function canAccessApplication(user, appItem, store = getStore()) {
     }
     return false;
   }
-  return appItem.marketing_id === user.id;
+  return !isDirectSmApplication(store, appItem) && appItem.marketing_id === user.id;
 }
 
 function canAccessClaim(user, claim, store = getStore()) {
@@ -597,7 +629,7 @@ function canAccessClaim(user, claim, store = getStore()) {
     }
     return false;
   }
-  return claim.marketing_id === user.id;
+  return !isDirectSmClaim(store, claim) && claim.marketing_id === user.id;
 }
 
 function canAccessImportBatch(user, imp) {
@@ -657,20 +689,38 @@ function isClaimAmountFixed(claim) {
   return ["APPROVED", "PAID"].includes(claim.status) && Number(claim.amount) > 0;
 }
 
-function serializeClaimForUser(claim, user) {
+function serializeClaimForUser(claim, user, store = getStore()) {
   if (!claim) return null;
   const fixed = isClaimAmountFixed(claim);
+  const directSm = isDirectSmClaim(store, claim);
   const isSuperOrOps = Boolean(user && ["super_admin", "admin_ops"].includes(user.role));
   if (isSuperOrOps) {
     return {
       ...claim,
+      owner_type: directSm ? "sales_manager" : "marketing",
       amount_fixed: fixed
     };
   }
   return {
     ...claim,
+    owner_type: directSm ? "sales_manager" : "marketing",
     amount: fixed ? claim.amount : null,
     amount_fixed: fixed
+  };
+}
+
+function serializeApplicationForUser(appItem, claimSummary = null, store = getStore()) {
+  if (!appItem) return null;
+  const directSm = isDirectSmApplication(store, appItem);
+  const normalizedPending =
+    directSm && appItem.pending && appItem.pending.party === "marketing"
+      ? { ...appItem.pending, party: "sales_manager" }
+      : appItem.pending;
+  return {
+    ...appItem,
+    owner_type: directSm ? "sales_manager" : "marketing",
+    pending: normalizedPending,
+    claim: claimSummary
   };
 }
 
@@ -933,7 +983,7 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
   const marketing_leaderboard = marketers.map((m) => {
     const mLeads = visibleLeads.filter((l) => l.assigned_to === m.id);
     const mSims = visibleSimulations.filter((s) => s.marketing_id === m.id || s.created_by === m.id);
-    const mApps = visibleApps.filter((a) => a.marketing_id === m.id && !a.rejected);
+    const mApps = visibleApps.filter((a) => !isDirectSmApplication(store, a) && a.marketing_id === m.id && !a.rejected);
     const mBookingApps = mApps.filter((a) => a.stage === "booking_live");
     const mBookingVolume = mBookingApps.reduce((acc, a) => acc + (Number(a.plafond) || 0), 0);
     const mPaidClaims = visibleClaims.filter((c) => c.marketing_id === m.id && c.status === "PAID");
@@ -1025,6 +1075,8 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
   const branchSms = store.users.filter(
     (u) => u.role === "sales_manager" && u.active !== false && canAccessBranch(req.user, u.branch) && canAccessUserScope(req.user, u)
   );
+  const directSmApps = visibleApps.filter((a) => isDirectSmApplication(store, a) && !a.rejected);
+  const directSmBookings = directSmApps.filter((a) => a.stage === "booking_live");
 
   res.json({
     total_leads: visibleLeads.length,
@@ -1038,8 +1090,13 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       manager_name: req.user.role === "sales_manager" ? req.user.name : null,
       branch: normalizeBranch(req.user.branch),
       team_size: marketers.length,
+      marketing_count: marketers.length,
       active_marketers: marketers.filter((m) => m.active !== false).length,
-      branch_sm_count: branchSms.length
+      branch_sm_count: branchSms.length,
+      sm_queue_leads: visibleLeads.filter((l) => !l.assigned_to && (req.user.role !== "sales_manager" || l.sales_manager_id === req.user.id)).length,
+      direct_sm_apps_count: directSmApps.length,
+      direct_sm_booking_count: directSmBookings.length,
+      direct_sm_booking_volume: directSmBookings.reduce((acc, a) => acc + (Number(a.plafond) || 0), 0)
     },
     financials: {
       monthly_target,
@@ -2322,10 +2379,11 @@ app.post("/api/simulations", requireAuth, (req, res) => {
     return res.status(400).json({ detail: "Plafond dan tenor simulasi harus bernilai positif." });
   }
 
+  const assignedLeadMkt = resolveAssignedMarketingUser(store, linkedLead?.assigned_to);
   const effectiveMarketingId =
     req.user.role === "marketing"
       ? req.user.id
-      : (linkedLead?.assigned_to || null);
+      : (assignedLeadMkt ? assignedLeadMkt.id : null);
   const mktUser = effectiveMarketingId ? store.users.find((u) => u.id === effectiveMarketingId) : null;
   const smInfo =
     req.user.role === "sales_manager"
@@ -2575,6 +2633,29 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
 
   const newApp = withTransaction(() => {
     let lead = sim.lead_id ? store.leads.find((l) => l.id === sim.lead_id) : null;
+    const assignedMktUser =
+      resolveAssignedMarketingUser(store, sim.marketing_id) ||
+      resolveAssignedMarketingUser(store, lead?.assigned_to) ||
+      resolveAssignedMarketingUser(store, sim.created_by) ||
+      (req.user.role === "marketing" ? req.user : null);
+
+    const smContextId =
+      req.user.role === "sales_manager"
+        ? req.user.id
+        : (sim.sales_manager_id || lead?.sales_manager_id || null);
+    const smContextName =
+      req.user.role === "sales_manager"
+        ? req.user.name
+        : (sim.sales_manager_name || lead?.sales_manager_name || null);
+
+    const smInfo = assignedMktUser
+      ? (req.user.role === "sales_manager"
+          ? { sales_manager_id: req.user.id, sales_manager_name: req.user.name }
+          : resolveSmForMarketing(store, assignedMktUser, smContextId, smContextName))
+      : resolveSmForMarketing(store, null, smContextId, smContextName);
+
+    const isDirectSm = !assignedMktUser && Boolean(smInfo.sales_manager_id);
+
     if (!lead) {
       lead = {
         id: `lead-${crypto.randomUUID()}`,
@@ -2590,8 +2671,10 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
         status: "proses",
         follow_up_date: todayWibIso(),
         source: "Kalkulator Simulasi",
-        assigned_to: sim.created_by || req.user.id,
-        assigned_name: sim.created_by_name || req.user.name,
+        assigned_to: isDirectSm ? null : (assignedMktUser ? assignedMktUser.id : (sim.created_by || req.user.id)),
+        assigned_name: isDirectSm ? null : (assignedMktUser ? assignedMktUser.name : (sim.created_by_name || req.user.name)),
+        sales_manager_id: smInfo.sales_manager_id,
+        sales_manager_name: smInfo.sales_manager_name,
         notes: `Dibuat otomatis dari persetujuan simulasi ${sim.sim_no}`,
         activities: [],
         documents: [],
@@ -2603,6 +2686,10 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
     } else {
       lead.status = "proses";
       lead.updated_at = new Date().toISOString();
+      if (!lead.sales_manager_id && smInfo.sales_manager_id) {
+        lead.sales_manager_id = smInfo.sales_manager_id;
+        lead.sales_manager_name = smInfo.sales_manager_name;
+      }
     }
 
     sim.status = "approved";
@@ -2610,21 +2697,8 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
     const ym = yearMonthWibCompact();
     const partnerCfg = store.partner_parameters[sim.bank_key] || store.partner_parameters.ams2;
 
-    const effectiveMktId = sim.marketing_id || lead.assigned_to || sim.created_by || req.user.id;
-    const creatorUser = store.users.find((u) => u.id === effectiveMktId);
-    const smInfo =
-      req.user.role === "sales_manager"
-        ? { sales_manager_id: req.user.id, sales_manager_name: req.user.name }
-        : resolveSmForMarketing(
-            store,
-            creatorUser,
-            sim.sales_manager_id || lead.sales_manager_id,
-            sim.sales_manager_name || lead.sales_manager_name
-          );
-    if (!lead.sales_manager_id && smInfo.sales_manager_id) {
-      lead.sales_manager_id = smInfo.sales_manager_id;
-      lead.sales_manager_name = smInfo.sales_manager_name;
-    }
+    const fallbackCreatorId = sim.created_by || req.user.id;
+    const fallbackCreator = store.users.find((u) => u.id === fallbackCreatorId);
 
     const createdApp = {
       id: `app-${crypto.randomUUID()}`,
@@ -2632,8 +2706,13 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
       sim_id: sim.id,
       lead_id: lead.id,
       lead_name: lead.name,
-      marketing_id: creatorUser ? creatorUser.id : (sim.created_by || req.user.id),
-      marketing_name: creatorUser ? creatorUser.name : (sim.created_by_name || req.user.name),
+      owner_type: isDirectSm ? "sales_manager" : "marketing",
+      marketing_id: isDirectSm
+        ? null
+        : (assignedMktUser ? assignedMktUser.id : (fallbackCreator ? fallbackCreator.id : fallbackCreatorId)),
+      marketing_name: isDirectSm
+        ? ""
+        : (assignedMktUser ? assignedMktUser.name : (fallbackCreator ? fallbackCreator.name : (sim.created_by_name || req.user.name))),
       sales_manager_id: smInfo.sales_manager_id,
       sales_manager_name: smInfo.sales_manager_name,
       branch: normalizeBranch(sim.branch || req.user.branch || lead.branch || "BANDUNG"),
@@ -2650,7 +2729,7 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
         upload_dokumen: { by_name: req.user.name, at: new Date().toISOString() }
       },
       pending: {
-        party: "marketing",
+        party: isDirectSm ? "sales_manager" : "marketing",
         type: "upload_dokumen",
         note: "Unggah 8 dokumen wajib (PDF) lalu klik Ajukan untuk Pemeriksaan."
       },
@@ -2958,6 +3037,13 @@ app.post("/api/leads/assign", requireAuth, requireRoles("super_admin", "admin_op
               : resolveSmForMarketing(store, marketer, targetSm?.id || null, targetSm?.name || null);
           lead.sales_manager_id = smInfo.sales_manager_id;
           lead.sales_manager_name = smInfo.sales_manager_name;
+          for (const s of store.simulations) {
+            if (s.lead_id === lead.id && s.status === "saved" && !s.marketing_id) {
+              s.marketing_id = marketer.id;
+              s.sales_manager_id = smInfo.sales_manager_id;
+              s.sales_manager_name = smInfo.sales_manager_name;
+            }
+          }
           activityNote = `Ditugaskan ke Marketing ${marketer.name}${smInfo.sales_manager_name ? ` (Tim SM: ${smInfo.sales_manager_name})` : ""} oleh ${req.user.name}`;
         } else if (targetSm) {
           lead.assigned_to = null;
@@ -3512,6 +3598,13 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
                 : resolveSmForMarketing(store, m, lead.sales_manager_id, lead.sales_manager_name);
             lead.sales_manager_id = smInfo.sales_manager_id;
             lead.sales_manager_name = smInfo.sales_manager_name;
+            for (const s of store.simulations) {
+              if (s.lead_id === lead.id && s.status === "saved" && !s.marketing_id) {
+                s.marketing_id = m.id;
+                s.sales_manager_id = smInfo.sales_manager_id;
+                s.sales_manager_name = smInfo.sales_manager_name;
+              }
+            }
           } else if (req.user.role === "sales_manager") {
             lead.sales_manager_id = req.user.id;
             lead.sales_manager_name = req.user.name;
@@ -3987,7 +4080,7 @@ app.get("/api/applications", requireAuth, (req, res) => {
     list = list.filter((a) =>
       a.app_no.toLowerCase().includes(sq) ||
       a.lead_name.toLowerCase().includes(sq) ||
-      a.marketing_name.toLowerCase().includes(sq) ||
+      (a.marketing_name || "").toLowerCase().includes(sq) ||
       (a.sales_manager_name && a.sales_manager_name.toLowerCase().includes(sq))
     );
   }
@@ -4031,10 +4124,9 @@ app.get("/api/applications", requireAuth, (req, res) => {
   }
 
   const total = list.length;
-  const items = list.slice((page - 1) * pageSize, page * pageSize).map((a) => ({
-    ...a,
-    claim: claimMap.get(a.id) || null
-  }));
+  const items = list.slice((page - 1) * pageSize, page * pageSize).map((a) =>
+    serializeApplicationForUser(a, claimMap.get(a.id) || null, store)
+  );
   res.json({ items, total, page, page_size: pageSize, branches: visibleBranches });
 });
 
@@ -4049,11 +4141,14 @@ app.get("/api/applications/:id", requireAuth, (req, res) => {
     store.claims.find((c) => c.application_id === appItem.id && c.status === "PAID") ||
     store.claims.find((c) => c.application_id === appItem.id && c.status !== "REJECTED") ||
     store.claims.find((c) => c.application_id === appItem.id);
-  const sc = serializeClaimForUser(claim, req.user);
-  res.json({
-    ...appItem,
-    claim: sc ? { id: sc.id, claim_no: sc.claim_no, status: sc.status, amount: sc.amount, amount_fixed: sc.amount_fixed, paid_at: sc.paid_at } : null
-  });
+  const sc = serializeClaimForUser(claim, req.user, store);
+  res.json(
+    serializeApplicationForUser(
+      appItem,
+      sc ? { id: sc.id, claim_no: sc.claim_no, status: sc.status, amount: sc.amount, amount_fixed: sc.amount_fixed, paid_at: sc.paid_at } : null,
+      store
+    )
+  );
 });
 
 app.get("/api/applications/:id/documents-zip", requireAuth, requireRoles("super_admin", "admin_ops", "admin_branch"), (req, res) => {
@@ -4116,9 +4211,6 @@ app.post("/api/applications/:id/documents/:key", requireAuth, upload.single("fil
   if (!canAccessApplication(req.user, appItem)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses untuk mengunggah dokumen pada pengajuan ini." });
   }
-  if (req.user.role === "sales_manager") {
-    return res.status(403).json({ detail: "Sales Manager memiliki akses pantau (read-only) pada dokumen pengajuan." });
-  }
   if (appItem.rejected) {
     return res.status(400).json({ detail: "Pengajuan yang telah ditolak tidak dapat diubah dokumennya." });
   }
@@ -4134,14 +4226,16 @@ app.post("/api/applications/:id/documents/:key", requireAuth, upload.single("fil
 
   if (appItem.stage === "booking_live") return res.status(409).json({ detail: "Dokumen pengajuan yang sudah Booking/Live tidak dapat diganti." });
   if (
-    req.user.role === "marketing" &&
+    (req.user.role === "marketing" || req.user.role === "sales_manager") &&
     appItem.stage !== "upload_dokumen" &&
-    appItem.pending?.party !== "marketing"
+    !["marketing", "sales_manager"].includes(appItem.pending?.party) &&
+    appItem.pending?.type !== "revisi"
   ) {
     return res.status(403).json({
       detail: "Dokumen pengajuan sudah masuk tahap verifikasi bank dan hanya dapat diperbarui jika diminta revisi oleh Admin."
     });
   }
+  const isSmBackupUpload = req.user.role === "sales_manager" && !isDirectSmApplication(store, appItem);
   withTransaction(() => {
     const previousId = documentFileId(appItem, doc);
     const previous = previousId && getUploadedFile(previousId);
@@ -4169,7 +4263,9 @@ app.post("/api/applications/:id/documents/:key", requireAuth, upload.single("fil
     appItem.history.push({
       id: `h-${crypto.randomUUID()}`,
       action: "upload_dokumen",
-      note: `Mengunggah ${doc.label} (${doc.filename})`,
+      note: isSmBackupUpload
+        ? `Mengunggah ${doc.label} (${doc.filename}) — dibantu Sales Manager`
+        : `Mengunggah ${doc.label} (${doc.filename})`,
       user_name: req.user.name,
       role: req.user.role,
       at: new Date().toISOString()
@@ -4263,7 +4359,8 @@ app.post("/api/applications/:id/documents/:key/review", requireAuth, requireRole
     doc.reviewed_by = req.user.name;
     doc.reviewed_at = new Date().toISOString();
     if (normalizedStatus === "ditolak") {
-      appItem.pending = { party: "marketing", type: "revisi", note: `Revisi dokumen ${doc.label}: ${note}` };
+      const revisionParty = isDirectSmApplication(store, appItem) ? "sales_manager" : "marketing";
+      appItem.pending = { party: revisionParty, type: "revisi", note: `Revisi dokumen ${doc.label}: ${note}` };
     } else if (normalizedStatus === "diterima") {
       const allAccepted = appItem.checklist.every((d) => documentAccepted(appItem, d, getUploadedFile));
       if (allAccepted && appItem.pending?.type === "revisi") {
@@ -4283,7 +4380,7 @@ app.post("/api/applications/:id/documents/:key/review", requireAuth, requireRole
 });
 
 const APP_ACTION_ROLE_MAP = {
-  submit: ["marketing", "super_admin", "admin_ops", "admin_branch"],
+  submit: ["marketing", "sales_manager", "super_admin", "admin_ops", "admin_branch"],
   request_revision: ["super_admin", "admin_ops", "admin_branch"],
   forward: ["super_admin", "admin_ops", "admin_branch"],
   advance: ["super_admin", "admin_ops", "admin_branch"],
@@ -4323,6 +4420,16 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
 
   // Validate required inputs before transaction
   if (action === "submit") {
+    if (
+      (req.user.role === "marketing" || req.user.role === "sales_manager") &&
+      appItem.stage !== "upload_dokumen" &&
+      !["marketing", "sales_manager"].includes(appItem.pending?.party) &&
+      appItem.pending?.type !== "revisi"
+    ) {
+      return res.status(403).json({
+        detail: "Pengajuan sudah masuk tahap verifikasi bank dan tidak sedang menunggu pengajuan berkas."
+      });
+    }
     const unuploaded = (appItem.checklist || []).filter((d) => !d.filename || !getUploadedFile(documentFileId(appItem, d) || ""));
     if (unuploaded.length > 0) {
       return res.status(400).json({
@@ -4377,7 +4484,8 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
     if (action === "submit") {
       appItem.pending = { party: "admin_ops", type: "pemeriksaan", note: note || "Menunggu pemeriksaan kelengkapan dokumen oleh Admin Operasional" };
     } else if (action === "request_revision") {
-      appItem.pending = { party: "marketing", type: "revisi", note };
+      const revisionParty = isDirectSmApplication(store, appItem) ? "sales_manager" : "marketing";
+      appItem.pending = { party: revisionParty, type: "revisi", note };
     } else if (action === "forward") {
       appItem.stage_index = 2; // verifikasi_bank
       appItem.stage = APP_STAGES[2].key;
@@ -4427,7 +4535,7 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
     });
     addAuditLog(req.user, `app_${action}`, appItem.app_no, `${action} pada pengajuan ${appItem.app_no}`, req.ip);
   });
-  res.json(appItem);
+  res.json(serializeApplicationForUser(appItem, appItem.claim || null, store));
 });
 
 // ============================================================================
@@ -4438,13 +4546,16 @@ app.get("/api/claims/eligible", requireAuth, (req, res) => {
   const activeClaimAppIds = new Set(
     store.claims.filter((c) => c.status !== "REJECTED").map((c) => c.application_id)
   );
-  const eligible = store.applications.filter(
-    (a) =>
-      a.stage === "booking_live" &&
-      !a.rejected &&
-      !activeClaimAppIds.has(a.id) &&
-      canAccessApplication(req.user, a)
-  );
+  const eligible = store.applications
+    .filter(
+      (a) =>
+        a.stage === "booking_live" &&
+        !a.rejected &&
+        !activeClaimAppIds.has(a.id) &&
+        canAccessApplication(req.user, a, store) &&
+        (req.user.role !== "sales_manager" || (isDirectSmApplication(store, a) && a.sales_manager_id === req.user.id))
+    )
+    .map((a) => serializeApplicationForUser(a, null, store));
   res.json(eligible);
 });
 
@@ -4459,12 +4570,13 @@ app.get("/api/claims", requireAuth, (req, res) => {
     list = list.filter((c) =>
       c.claim_no.toLowerCase().includes(sq) ||
       c.lead_name.toLowerCase().includes(sq) ||
-      c.marketing_name.toLowerCase().includes(sq)
+      (c.marketing_name || "").toLowerCase().includes(sq) ||
+      (c.sales_manager_name && c.sales_manager_name.toLowerCase().includes(sq))
     );
   }
   if (status) list = list.filter((c) => c.status === status);
   const total = list.length;
-  const items = list.slice((page - 1) * pageSize, page * pageSize).map((c) => serializeClaimForUser(c, req.user));
+  const items = list.slice((page - 1) * pageSize, page * pageSize).map((c) => serializeClaimForUser(c, req.user, store));
   res.json({ items, total, page, page_size: pageSize });
 });
 
@@ -4475,7 +4587,14 @@ app.post("/api/claims", requireAuth, upload.single("file"), (req, res) => {
   if (!canAccessApplication(req.user, appItem)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses pada pengajuan ini." });
   }
-  if (!["marketing", "admin_ops", "super_admin"].includes(req.user.role)) {
+  const directSmApp = isDirectSmApplication(store, appItem);
+  if (req.user.role === "sales_manager") {
+    if (!directSmApp || appItem.sales_manager_id !== req.user.id) {
+      return res.status(403).json({
+        detail: "Sales Manager hanya dapat membuat pengajuan klaim untuk data pengajuan miliknya sendiri (pengajuan mandiri tanpa marketing)."
+      });
+    }
+  } else if (!["marketing", "admin_ops", "super_admin"].includes(req.user.role)) {
     return res.status(403).json({ detail: "Peran Anda tidak berwenang membuat pengajuan klaim insentif." });
   }
   if (appItem.stage !== "booking_live" || appItem.rejected) {
@@ -4534,10 +4653,11 @@ app.post("/api/claims", requireAuth, upload.single("file"), (req, res) => {
       lead_name: appItem.lead_name,
       bank_key: appItem.bank_key || "ams2",
       bank_name: appItem.bank_name,
-      marketing_id: appItem.marketing_id,
-      marketing_name: appItem.marketing_name,
-      sales_manager_id: appItem.sales_manager_id || req.user.manager_id || null,
-      sales_manager_name: appItem.sales_manager_name || req.user.manager_name || null,
+      owner_type: directSmApp ? "sales_manager" : "marketing",
+      marketing_id: directSmApp ? null : appItem.marketing_id,
+      marketing_name: directSmApp ? "" : (appItem.marketing_name || ""),
+      sales_manager_id: appItem.sales_manager_id || req.user.manager_id || (req.user.role === "sales_manager" ? req.user.id : null),
+      sales_manager_name: appItem.sales_manager_name || req.user.manager_name || (req.user.role === "sales_manager" ? req.user.name : null),
       branch: appItem.branch,
       booking_date: appItem.booking?.date || todayWibIso(),
       credit_no: req.body?.credit_no || appItem.booking?.credit_no || "",
@@ -4621,7 +4741,11 @@ app.post("/api/claims/:id/action", requireAuth, (req, res) => {
   }
 
   if (action === "submit") {
-    if (!["marketing", "admin_branch", "admin_ops", "super_admin"].includes(req.user.role)) {
+    const canSmSubmitOwnClaim =
+      req.user.role === "sales_manager" &&
+      isDirectSmClaim(store, claim) &&
+      claim.sales_manager_id === req.user.id;
+    if (!["marketing", "admin_branch", "admin_ops", "super_admin"].includes(req.user.role) && !canSmSubmitOwnClaim) {
       return res.status(403).json({ detail: "Peran Anda tidak berwenang mengajukan klaim." });
     }
     if (!["DRAFT", "REVISION"].includes(claim.status)) {
@@ -4757,7 +4881,11 @@ app.post("/api/claims/:id/proof", requireAuth, upload.single("file"), (req, res)
   if (!canAccessClaim(req.user, claim)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses pada klaim ini." });
   }
-  if (!["marketing", "admin_ops", "super_admin"].includes(req.user.role)) {
+  const canSmUpdateOwnProof =
+    req.user.role === "sales_manager" &&
+    isDirectSmClaim(store, claim) &&
+    claim.sales_manager_id === req.user.id;
+  if (!["marketing", "admin_ops", "super_admin"].includes(req.user.role) && !canSmUpdateOwnProof) {
     return res.status(403).json({ detail: "Peran Anda tidak berwenang mengubah bukti klaim." });
   }
   if (claim.status === "PAID") {

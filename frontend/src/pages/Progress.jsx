@@ -24,6 +24,13 @@ const PARTY = {
 };
 const sel = "h-10 rounded-md border border-input bg-white px-3 text-sm";
 
+function isDirectSmApp(app) {
+  if (!app) return false;
+  if (app.owner_type === "sales_manager") return true;
+  if (app.owner_type === "marketing") return false;
+  return Boolean(app.sales_manager_id && (!app.marketing_id || app.marketing_id === app.sales_manager_id));
+}
+
 export const PendingBadge = ({ app }) => {
   if (app.rejected) return <span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">DITOLAK BANK</span>;
   const p = app.pending;
@@ -133,7 +140,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
 
   const upload = async (file) => {
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".pdf")) { toast.error("Format dokumen harus PDF"); return; }
+    if (!/\.(pdf|jpg|jpeg|png)$/i.test(file.name)) { toast.error("Format dokumen harus PDF, JPG, atau PNG"); return; }
     const fd = new FormData();
     fd.append("file", file);
     try { await api.post(`/applications/${app.id}/documents/${target}`, fd); toast.success("Dokumen diunggah"); onChanged(); } catch (e) { toast.error(errMsg(e)); } finally { ref.current.value = ""; }
@@ -170,7 +177,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
 
   return (
     <div data-testid="doc-checklist">
-      <input ref={ref} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => upload(e.target.files[0])} data-testid="app-doc-file-input" />
+      <input ref={ref} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => upload(e.target.files[0])} data-testid="app-doc-file-input" />
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-500" data-testid="doc-progress">
           Kelengkapan Berkas: <b className="font-semibold text-slate-800">{uploadedDocs}/{totalDocs}</b> Diunggah • <b className="font-semibold text-[#078D67]">{acceptedDocs}/{totalDocs}</b> Diterima
@@ -265,7 +272,8 @@ function ActionPanel({ app, user, onChanged }) {
   const [busy, setBusy] = useState(false);
   const role = user.role, p = app.pending || {};
   const isOpsOrAdmin = ["super_admin", "admin_ops", "admin_branch"].includes(role);
-  const isMarketing = role === "marketing";
+  const isMarketingOrSm = ["marketing", "sales_manager"].includes(role);
+  const directSm = isDirectSmApp(app);
 
   const totalDocs = app.checklist?.length || 0;
   const uploadedDocs = (app.checklist || []).filter((d) => Boolean(d.filename)).length;
@@ -300,11 +308,11 @@ function ActionPanel({ app, user, onChanged }) {
   const acts = [];
   const pre = app.stage === "upload_dokumen";
   if (app.rejected) return <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Ditolak bank: {app.reject_reason}</p>;
-  if (pre && p.party === "marketing" && (isMarketing || isOpsOrAdmin)) {
+  if ((pre || p.type === "revisi") && ["marketing", "sales_manager"].includes(p.party) && (isMarketingOrSm || isOpsOrAdmin)) {
     acts.push(["submit", "Ajukan untuk Pemeriksaan", "bg-[#351080]"]);
   }
   if (isOpsOrAdmin && pre && !["validate", "pemeriksaan_validate"].includes(p.type)) {
-    acts.push(["request_revision", "Kembalikan ke Marketing (Revisi)", "bg-[#F28A19]"]);
+    acts.push(["request_revision", directSm ? "Kembalikan ke Sales Manager (Revisi)" : "Kembalikan ke Marketing (Revisi)", "bg-[#F28A19]"]);
   }
   if (isOpsOrAdmin && pre && p.party === "admin_ops" && p.type === "pemeriksaan") {
     acts.push(["forward", `Teruskan ke ${app.bank_name}`, "bg-[#078D67]", `Teruskan pengajuan ke ${app.bank_name}?`]);
@@ -351,12 +359,16 @@ function AppDetail({ appId, onClose, onChanged }) {
   useEffect(() => { setApp(null); load(); }, [load]);
   const changed = () => { load(); onChanged(); };
   const canReview = ["super_admin", "admin_ops", "admin_branch"].includes(user?.role);
+  const isFieldUploader = ["marketing", "sales_manager"].includes(user?.role);
+  const directSm = isDirectSmApp(app);
   const canUpload =
-    app &&
-    app.stage === "upload_dokumen" &&
+    Boolean(app) &&
     !app.rejected &&
-    user?.role !== "sales_manager" &&
-    (["super_admin", "admin_ops", "admin_branch"].includes(user?.role) || app.pending?.party === "marketing");
+    app.stage !== "booking_live" &&
+    (
+      (canReview && app.stage === "upload_dokumen") ||
+      (isFieldUploader && (app.stage === "upload_dokumen" || ["marketing", "sales_manager"].includes(app.pending?.party) || app.pending?.type === "revisi"))
+    );
   return (
     <Sheet open={!!appId} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto bg-white sm:max-w-2xl" data-testid="app-detail-sheet">
@@ -386,14 +398,31 @@ function AppDetail({ appId, onClose, onChanged }) {
                   <p className="mt-0.5 truncate text-xs font-bold text-slate-800" title={app.bank_name}>{app.bank_name}</p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Marketing / Cabang</p>
-                  <p className="mt-0.5 truncate text-xs font-bold text-slate-800" title={`${app.marketing_name} (${app.branch})`}>
-                    {app.marketing_name} {app.sales_manager_name ? `(SM: ${app.sales_manager_name})` : ""} • {app.branch}
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    {directSm ? "Pemilik Data / Cabang" : "Marketing / Cabang"}
+                  </p>
+                  <p
+                    className="mt-0.5 truncate text-xs font-bold text-slate-800"
+                    title={directSm ? `Milik SM: ${app.sales_manager_name || "-"} (${app.branch})` : `${app.marketing_name} (${app.branch})`}
+                    data-testid="app-detail-owner"
+                  >
+                    {directSm
+                      ? `Milik SM: ${app.sales_manager_name || "Sales Manager"} • ${app.branch}`
+                      : `${app.marketing_name} ${app.sales_manager_name ? `(SM: ${app.sales_manager_name})` : ""} • ${app.branch}`}
                   </p>
                 </div>
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                {directSm ? (
+                  <span className="rounded-md bg-purple-100 px-2.5 py-1 text-xs font-bold text-[#351080]" data-testid="badge-owner-sm">
+                    Milik Sales Manager{app.sales_manager_name ? `: ${app.sales_manager_name}` : ""}
+                  </span>
+                ) : user?.role === "sales_manager" ? (
+                  <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-[#078D67]" data-testid="badge-sm-team-backup">
+                    Milik Tim Marketing: {app.marketing_name} (SM Dapat Bantu Upload)
+                  </span>
+                ) : null}
                 <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                   {app.debtor_type}
                 </span>
@@ -514,7 +543,7 @@ export default function Progress() {
             : user.role === "marketing"
             ? "Progress pengajuan calon debitur milik Anda."
             : user.role === "sales_manager"
-            ? `Progress pengajuan tim marketing binaan Anda (${user.name}) di Cabang ${user.branch || "Anda"}.`
+            ? `Progress pengajuan mandiri milik Anda serta tim marketing binaan Anda (${user.name}) di Cabang ${user.branch || "Anda"}.`
             : user.role === "admin_branch"
             ? `Pengajuan seluruh mitra bank di Cabang ${user.branch || "Anda"}.`
             : user.role === "admin_ops"
@@ -624,14 +653,27 @@ export default function Progress() {
                     </span>
                   </TableCell>
                   {user.role !== "marketing" && (
-                    <TableCell className="max-w-[140px]">
-                      <span className="block truncate text-xs font-semibold text-slate-800" title={a.marketing_name}>
-                        {a.marketing_name}
-                      </span>
-                      {a.sales_manager_name && (
-                        <span className="block truncate text-[10px] font-medium text-slate-500" title={`SM: ${a.sales_manager_name}`}>
-                          SM: {a.sales_manager_name}
-                        </span>
+                    <TableCell className="max-w-[150px]">
+                      {isDirectSmApp(a) ? (
+                        <>
+                          <span className="inline-flex items-center rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-[#351080]">
+                            MILIK SM
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs font-semibold text-slate-800" title={a.sales_manager_name || "Sales Manager"}>
+                            {a.sales_manager_name || "Sales Manager"}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="block truncate text-xs font-semibold text-slate-800" title={a.marketing_name}>
+                            {a.marketing_name}
+                          </span>
+                          {a.sales_manager_name && (
+                            <span className="block truncate text-[10px] font-medium text-slate-500" title={`SM: ${a.sales_manager_name}`}>
+                              SM: {a.sales_manager_name}
+                            </span>
+                          )}
+                        </>
                       )}
                     </TableCell>
                   )}
@@ -662,7 +704,9 @@ export default function Progress() {
               badge={<PendingBadge app={a} />}
               meta={[
                 user.role !== "marketing"
-                  ? a.sales_manager_name
+                  ? isDirectSmApp(a)
+                    ? `Milik SM: ${a.sales_manager_name || "Sales Manager"} • ${a.branch}`
+                    : a.sales_manager_name
                     ? `${a.marketing_name} (SM: ${a.sales_manager_name}) • ${a.branch}`
                     : `${a.marketing_name} (${a.branch})`
                   : a.branch,
