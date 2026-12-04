@@ -43,6 +43,56 @@ export const KANWIL_BRANCHES = [
 
 export const MASTER_BRANCHES = KANWIL_BRANCHES.flatMap((k) => k.branches);
 
+// Daftar Kota / Kabupaten kanonikal di bawah cakupan masing-masing Kantor Cabang
+export const BRANCH_CITIES = Object.freeze({
+  "MEDAN": ["Medan", "Deli Serdang", "Binjai", "Karo", "Langkat", "Serdang Bedagai"],
+  "PEMATANGSIANTAR": [
+    "Pematangsiantar",
+    "Simalungun",
+    "Tebing Tinggi",
+    "Batu Bara",
+    "Indrapura",
+    "Asahan",
+    "Kisaran",
+    "Toba",
+    "Humbang Hasundutan",
+    "Tapanuli Utara",
+    "Tapanuli Tengah",
+    "Tapanuli Selatan",
+    "Padangsidimpuan",
+    "Dairi",
+    "Samosir"
+  ],
+  "NIAS": ["Gunungsitoli", "Nias", "Nias Selatan", "Nias Utara", "Nias Barat"],
+  "BANDA ACEH": ["Banda Aceh", "Aceh Besar", "Lhokseumawe", "Langsa", "Aceh Barat", "Bireuen", "Pidie"],
+  "PEKANBARU": ["Pekanbaru", "Dumai", "Kampar", "Siak", "Bengkalis", "Rokan Hulu", "Rokan Hilir"],
+  "PADANG": ["Padang", "Bukittinggi", "Payakumbuh", "Solok", "Pariaman", "Agam", "Tanah Datar"],
+  "PALEMBANG": ["Palembang", "Prabumulih", "Lubuklinggau", "Banyuasin", "Ogan Ilir", "Muara Enim"],
+  "BANDAR LAMPUNG": ["Bandar Lampung", "Metro", "Lampung Selatan", "Lampung Tengah", "Lampung Timur", "Pringsewu"],
+  "PUSAT JAKARTA": ["Jakarta Pusat", "Jakarta Selatan", "Jakarta Timur", "Jakarta Barat", "Jakarta Utara"],
+  "BOGOR": ["Bogor", "Depok"],
+  "TANGERANG": ["Tangerang", "Tangerang Selatan"],
+  "BEKASI": ["Bekasi", "Cikarang"],
+  "SERANG": ["Serang", "Cilegon", "Pandeglang", "Lebak"],
+  "BANDUNG": ["Bandung", "Cimahi", "Bandung Barat", "Sumedang"],
+  "CIREBON": ["Cirebon", "Indramayu", "Majalengka", "Kuningan"],
+  "TASIKMALAYA": ["Tasikmalaya", "Garut", "Ciamis", "Banjar", "Pangandaran"],
+  "SUKABUMI": ["Sukabumi", "Cianjur"],
+  "SEMARANG": ["Semarang", "Salatiga", "Kendal", "Demak", "Kudus", "Pati", "Pekalongan", "Tegal"],
+  "SOLO": ["Solo", "Sukoharjo", "Klaten", "Boyolali", "Karanganyar", "Sragen", "Wonogiri"],
+  "YOGYAKARTA": ["Yogyakarta", "Sleman", "Bantul", "Kulon Progo", "Gunungkidul", "Magelang"],
+  "PURWOKERTO": ["Purwokerto", "Banyumas", "Cilacap", "Purbalingga", "Banjarnegara", "Kebumen"],
+  "SURABAYA": ["Surabaya", "Sidoarjo", "Gresik", "Mojokerto", "Lamongan", "Bangkalan"],
+  "MALANG": ["Malang", "Batu", "Pasuruan", "Probolinggo", "Blitar", "Kediri"],
+  "JEMBER": ["Jember", "Banyuwangi", "Lumajang", "Bondowoso", "Situbondo"],
+  "DENPASAR": ["Denpasar", "Badung", "Gianyar", "Tabanan", "Buleleng", "Karangasem"],
+  "MATARAM": ["Mataram", "Lombok Barat", "Lombok Tengah", "Lombok Timur", "Sumbawa", "Bima", "Kupang"],
+  "BALIKPAPAN": ["Balikpapan", "Samarinda", "Kutai Kartanegara", "Bontang", "Penajam Paser Utara"],
+  "BANJARMASIN": ["Banjarmasin", "Banjarbaru", "Martapura", "Barito Kuala", "Tanah Laut"],
+  "MAKASSAR": ["Makassar", "Gowa", "Maros", "Parepare", "Bone", "Palopo", "Kendari"],
+  "MANADO": ["Manado", "Minahasa", "Tomohon", "Bitung", "Gorontalo", "Palu", "Ambon", "Jayapura"]
+});
+
 // Peta sinonim/alias nama cabang & cakupan daerah
 const BRANCH_ALIASES = {
   // WIL-1 (Sumbagut)
@@ -339,4 +389,149 @@ export function resolveBranchFromCityOrText(
   }
 
   return fallbackBranch;
+}
+
+const CITY_SYNONYMS = Object.freeze({
+  "PEMATANG SIANTAR": "PEMATANGSIANTAR",
+  "PEMATNGSIANTAR": "PEMATANGSIANTAR",
+  "SIANTAR": "PEMATANGSIANTAR",
+  "HUMBAHAS": "HUMBANG HASUNDUTAN",
+  "BATUBARA": "BATU BARA",
+  "GUNUNG SITOLI": "GUNUNGSITOLI",
+  "TANGSEL": "TANGERANG SELATAN",
+  "SURAKARTA": "SOLO",
+  "JOGJA": "YOGYAKARTA",
+  "JOGJAKARTA": "YOGYAKARTA",
+  "DIY": "YOGYAKARTA",
+  "UJUNG PANDANG": "MAKASSAR"
+});
+
+const ALL_KNOWN_CITIES_SORTED = (() => {
+  const entries = new Map();
+  for (const [branch, cities] of Object.entries(BRANCH_CITIES)) {
+    for (const label of cities) {
+      const key = label.toUpperCase();
+      entries.set(key, { key, label, branch });
+    }
+  }
+  for (const [syn, canonical] of Object.entries(CITY_SYNONYMS)) {
+    for (const [branch, cities] of Object.entries(BRANCH_CITIES)) {
+      const found = cities.find((c) => c.toUpperCase() === canonical);
+      if (found) {
+        entries.set(syn, { key: canonical, label: found, branch });
+        break;
+      }
+    }
+  }
+  return Array.from(entries.entries())
+    .sort((a, b) => b[0].length - a[0].length || a[0].localeCompare(b[0]))
+    .map(([alias, meta]) => ({
+      alias,
+      ...meta,
+      regex: new RegExp(`(?:^|\\b)${escapeRegExp(alias)}(?:\\b|$)`)
+    }));
+})();
+
+function toTitleCaseWords(str) {
+  return String(str || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
+}
+
+/**
+ * Normalisasi kunci nama kota/kabupaten untuk pencocokan filter & domisili marketing.
+ * Menghapus prefix administratif ("Kota ", "Kab. ", "Kabupaten ") dan menyamakan sinonim kota.
+ */
+export function normalizeCityKey(rawCity) {
+  if (!rawCity) return "";
+  let cleaned = cleanBranchInput(rawCity);
+  if (!cleaned) return "";
+  cleaned = cleaned.replace(/^(?:PEMERINTAH\s+)?(?:KOTA\s+ADMINISTRASI|KOTA|KABUPATEN|KAB|KODYA|ADM)\s+/i, "").trim();
+  if (!cleaned) return "";
+  if (CITY_SYNONYMS[cleaned]) return CITY_SYNONYMS[cleaned];
+  return cleaned;
+}
+
+/**
+ * Menghasilkan label kota yang bersih dan konsisten untuk dropdown & tampilan UI,
+ * sekaligus membersihkan bug historis fallback "Kota Bandung" pada cabang non-Bandung.
+ */
+export function formatCanonicalCity(rawCity, leadBranch = "") {
+  const rawTrimmed = String(rawCity || "").trim();
+  const normBranch = normalizeBranch(leadBranch);
+
+  // Deteksi & bersihkan artefak fallback lama ("Kota Bandung" pada cabang luar Bandung)
+  if (
+    rawTrimmed.toUpperCase() === "KOTA BANDUNG" &&
+    normBranch &&
+    normBranch !== "BANDUNG"
+  ) {
+    return "";
+  }
+
+  const key = normalizeCityKey(rawTrimmed);
+  if (!key) return "";
+
+  for (const [, cities] of Object.entries(BRANCH_CITIES)) {
+    const match = cities.find((c) => c.toUpperCase() === key);
+    if (match) return match;
+  }
+
+  return toTitleCaseWords(key);
+}
+
+/**
+ * Mengecek apakah dua nama kota merujuk ke daerah kota/kabupaten yang sama.
+ */
+export function doCitiesMatch(cityA, cityB, contextBranch = "") {
+  const cleanA = formatCanonicalCity(cityA, contextBranch);
+  const cleanB = formatCanonicalCity(cityB, contextBranch);
+  const keyA = normalizeCityKey(cleanA);
+  const keyB = normalizeCityKey(cleanB);
+  if (!keyA || !keyB) return false;
+  return keyA === keyB;
+}
+
+/**
+ * Mengekstrak kota/daerah secara cerdas saat impor Excel/CSV atau input manual:
+ * - Jika kolom Kota terisi di file asli, pertahankan nilainya.
+ * - Jika kolom Kota kosong, coba deteksi nama kota/kabupaten dari kolom Outlet/Cabang atau nama Sheet
+ *   (contoh: "KCP INDRAPURA" -> "Indrapura", "Kemenag Simalungun" -> "Simalungun").
+ * - Tidak pernah memalsukan "Kota Bandung" untuk cabang lain.
+ */
+export function inferCityFromLeadContext(rawCity = "", branchHint = "", sheetName = "") {
+  const cleanCity = String(rawCity || "").trim();
+  if (cleanCity) return cleanCity;
+
+  for (const hint of [branchHint, sheetName]) {
+    const cleanedHint = cleanBranchInput(hint);
+    if (!cleanedHint) continue;
+    for (const item of ALL_KNOWN_CITIES_SORTED) {
+      if (item.regex.test(cleanedHint)) {
+        return item.label;
+      }
+    }
+  }
+
+  return "";
+}
+
+/**
+ * Mengembalikan daftar opsi kota untuk suatu cabang (menggabungkan BRANCH_CITIES standar + kota aktual di data).
+ */
+export function getCitiesForBranch(branch, extraCities = []) {
+  const norm = normalizeBranch(branch);
+  const seen = new Map();
+  const defaults = norm && BRANCH_CITIES[norm] ? BRANCH_CITIES[norm] : [];
+  for (const c of defaults) {
+    const k = normalizeCityKey(c);
+    if (k && !seen.has(k)) seen.set(k, c);
+  }
+  for (const raw of extraCities) {
+    const formatted = formatCanonicalCity(raw, norm);
+    const k = normalizeCityKey(formatted);
+    if (k && !seen.has(k)) seen.set(k, formatted);
+  }
+  return Array.from(seen.values());
 }

@@ -101,10 +101,10 @@ export default function ImportLeads() {
             </Select>
             <p className="text-[11px] text-slate-500">
               {distributionMode === "auto_round_robin"
-                ? "Leads langsung dialokasikan rata ke Marketing aktif di cabang terkait beserta tim Sales Manager."
+                ? "Leads langsung dialokasikan ke Marketing produktif di cabang terkait dengan prioritas kecocokan Kota Domisili."
                 : distributionMode === "sm_queue"
                 ? "Leads masuk ke antrean Sales Manager cabang untuk ditinjau dan ditugaskan secara manual ke tim."
-                : "Leads disimpan di Pool Cadangan Cabang dan dapat dialokasikan melalui permohonan data harian."}
+                : "Leads disimpan di Pool Cadangan Cabang dan dapat dipilih sesuai kota oleh Marketing atau disebar via Distribusi Otomatis."}
             </p>
           </div>
 

@@ -23,6 +23,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { api } from "../lib/api";
+import { formatLeadContactInline, resolveLeadCityLabel } from "../components/leads/LeadContactDisplay";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin, fmtDateTime, fmtDate, rp } from "../lib/format";
 import { PageHeader, CtaButton, Empty, StatusBadge, DashboardSkeleton } from "../components/common";
@@ -645,7 +646,10 @@ function MarketingDashboard({ d, user }) {
                 <li key={l.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                   <div>
                     <p className="font-semibold text-slate-900">{l.name}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{l.phone} • {l.city}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {formatLeadContactInline(l)}
+                      {resolveLeadCityLabel(l) ? ` • ${resolveLeadCityLabel(l)}` : ""}
+                    </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <StatusBadge status={l.status} />

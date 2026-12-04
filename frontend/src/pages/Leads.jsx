@@ -14,6 +14,8 @@ import {
   CheckCircle2,
   XCircle,
   FileSpreadsheet,
+  MapPin,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg } from "../lib/api";
@@ -49,6 +51,12 @@ import { Textarea } from "../components/ui/textarea";
 import LeadDetailSheet from "../components/leads/LeadDetailSheet";
 import LeadFormDialog from "../components/leads/LeadFormDialog";
 import AssignDialog from "../components/leads/AssignDialog";
+import LeadContactCell, {
+  formatLeadContactInline,
+  resolveLeadCityLabel
+} from "../components/leads/LeadContactDisplay";
+import CityDatabaseModal from "../components/leads/CityDatabaseModal";
+import AutoDistributeModal from "../components/leads/AutoDistributeModal";
 
 const ALL = "__all";
 
@@ -522,7 +530,7 @@ function AdminRequestsPanel({ requests, onRefresh, canApprove }) {
 }
 
 export default function Leads() {
-  const { user } = useAuth();
+  const { user, refresh: refreshUser } = useAuth();
   const admin = isAdmin(user);
   const isCentral = user?.role === "super_admin" || user?.role === "admin_ops";
   const isSalesManager = user?.role === "sales_manager";
@@ -530,19 +538,40 @@ export default function Leads() {
 
   const [activeTab, setActiveTab] = useState("leads"); // "leads" | "requests"
   const [sp] = useSearchParams();
-  const [meta, setMeta] = useState({ branches: [], marketers: [], sales_managers: [] });
-  const [f, setF] = useState({ q: "", status: "", branch: "", assigned: "", manager_id: "", follow_up: sp.get("follow_up") || "" });
+  const [meta, setMeta] = useState({
+    branches: [],
+    cities: [],
+    branch_cities: [],
+    pool_summary: null,
+    marketers: [],
+    sales_managers: []
+  });
+  const [f, setF] = useState({
+    q: "",
+    status: "",
+    branch: "",
+    city: "",
+    assigned: "",
+    manager_id: "",
+    follow_up: sp.get("follow_up") || ""
+  });
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState([]);
   const [openId, setOpenId] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [cityModalOpen, setCityModalOpen] = useState(false);
+  const [autoDistOpen, setAutoDistOpen] = useState(false);
 
   // Lead Request states
   const [requestMeta, setRequestMeta] = useState(null);
   const [reqModalOpen, setReqModalOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
+
+  const loadMeta = useCallback(() => {
+    api.get("/leads/meta").then((r) => setMeta(r.data)).catch(() => {});
+  }, []);
 
   const loadRequests = useCallback(() => {
     api.get("/lead-requests").then((r) => setRequestMeta(r.data)).catch(() => {});
@@ -551,13 +580,14 @@ export default function Leads() {
   const load = useCallback(() => {
     const params = { ...f, page, page_size: 10 };
     api.get("/leads", { params }).then((r) => setData(r.data)).catch((e) => toast.error(errMsg(e)));
+    loadMeta();
     loadRequests();
-  }, [f, page, loadRequests]);
+  }, [f, page, loadMeta, loadRequests]);
 
   useEffect(() => {
-    api.get("/leads/meta").then((r) => setMeta(r.data)).catch(() => {});
+    loadMeta();
     loadRequests();
-  }, [loadRequests]);
+  }, [loadMeta, loadRequests]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -585,7 +615,18 @@ export default function Leads() {
         }
         actions={
           admin ? (
-            <>
+            <div className="flex flex-wrap items-center gap-2">
+              {isCentral && (
+                <Button
+                  variant="outline"
+                  onClick={() => setAutoDistOpen(true)}
+                  className="h-10 border-[#351080] bg-[#351080]/5 text-[#351080] font-bold hover:bg-[#351080]/10"
+                  data-testid="auto-distribute-button"
+                >
+                  <Sparkles className="mr-2 h-4 w-4" />
+                  Distribusi Otomatis Leads
+                </Button>
+              )}
               <Button
                 variant="outline"
                 disabled={!selected.length}
@@ -600,12 +641,29 @@ export default function Leads() {
                 <Plus className="mr-2 h-4 w-4" />
                 Tambah Leads
               </CtaButton>
-            </>
+            </div>
           ) : isMarketing ? (
-            <div className="flex items-center gap-2">
-              <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-                Distribusi Otomatis Aktif ({user.branch || "Cabang"})
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCityModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition"
+                data-testid="domicile-status-badge"
+              >
+                <MapPin className="h-3.5 w-3.5 text-emerald-700" />
+                {user.domicile_city
+                  ? `Domisili: ${user.domicile_city} (${user.branch})`
+                  : `Atur Kota Domisili (${user.branch || "Cabang"})`}
+              </button>
+              <CtaButton
+                onClick={() => setCityModalOpen(true)}
+                className="h-9 text-xs"
+                data-testid="open-city-database-button"
+              >
+                <MapPin className="mr-1.5 h-3.5 w-3.5" />
+                Pilih Database Kota
+                {meta.pool_summary?.total_available > 0 ? ` (${meta.pool_summary.total_available})` : ""}
+              </CtaButton>
               {requestMeta?.items?.length > 0 && (
                 <Button
                   variant="outline"
@@ -711,6 +769,16 @@ export default function Leads() {
                   options={meta.branches.map((b) => ({ value: b, label: b }))}
                 />
               )}
+              <FilterSelect
+                value={f.city}
+                onChange={(v) => setFilter("city", v)}
+                placeholder="Semua kota"
+                testid="filter-city"
+                options={(meta.cities || []).map((c) => ({
+                  value: c.value,
+                  label: `${c.label} (${c.count})`
+                }))}
+              />
               {admin && (
                 <FilterSelect
                   value={f.assigned}
@@ -757,7 +825,7 @@ export default function Leads() {
                     </TableHead>
                   )}
                   <TableHead>Nama Nasabah</TableHead>
-                  <TableHead>Telepon &amp; Kota</TableHead>
+                  <TableHead>Kontak &amp; Kota</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Cabang</TableHead>
                   {admin && <TableHead>Ditugaskan Ke</TableHead>}
@@ -791,8 +859,8 @@ export default function Leads() {
                         <p className="text-[11px] text-slate-400">NOPEN: {l.nopen || "-"}</p>
                       </TableCell>
                       <TableCell>
-                        <p className="font-medium text-slate-800">{l.phone}</p>
-                        <p className="text-[11px] text-slate-400">{l.city || "-"}</p>
+                        <LeadContactCell lead={l} />
+                        <p className="mt-0.5 text-[11px] text-slate-400">{resolveLeadCityLabel(l) || "-"}</p>
                       </TableCell>
                       <TableCell><StatusBadge status={l.status} /></TableCell>
                       <TableCell><span className="text-xs text-slate-600">{l.branch || "-"}</span></TableCell>
@@ -827,7 +895,7 @@ export default function Leads() {
                 key={l.id}
                 testid={`lead-row-${l.id}`}
                 title={l.name}
-                subtitle={`${l.phone} • ${l.city || l.branch || "-"}`}
+                subtitle={`${formatLeadContactInline(l)} • ${resolveLeadCityLabel(l) || l.branch || "-"}`}
                 badge={<StatusBadge status={l.status} />}
                 meta={[
                   admin ? ["Marketing", l.assigned_name ? `${l.assigned_name}${l.sales_manager_name ? ` (SM: ${l.sales_manager_name})` : ""}` : "Belum ditugaskan"] : null,
@@ -873,9 +941,27 @@ export default function Leads() {
         />
       )}
 
+      {/* Central Admin Auto-Distribute & Recall Modal */}
+      {isCentral && (
+        <AutoDistributeModal
+          open={autoDistOpen}
+          onOpenChange={setAutoDistOpen}
+          onExecuted={load}
+        />
+      )}
+
       {/* Marketing Modals */}
       {isMarketing && (
         <>
+          <CityDatabaseModal
+            open={cityModalOpen}
+            onOpenChange={setCityModalOpen}
+            user={user}
+            poolSummary={meta.pool_summary}
+            branchCities={meta.branch_cities || []}
+            onClaimed={load}
+            onUserRefreshed={refreshUser}
+          />
           <LeadRequestModal
             open={reqModalOpen}
             onOpenChange={setReqModalOpen}

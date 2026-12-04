@@ -28,7 +28,18 @@ import {
   splitMaturityAgeMonths,
   validateAndApplyBsiProductUpdate
 } from "./config/bsi-product-config.js";
-import { MASTER_BRANCHES, KANWIL_BRANCHES, normalizeBranch, resolveBranchFromCityOrText } from "./config/branches.js";
+import {
+  MASTER_BRANCHES,
+  KANWIL_BRANCHES,
+  BRANCH_CITIES,
+  normalizeBranch,
+  resolveBranchFromCityOrText,
+  normalizeCityKey,
+  formatCanonicalCity,
+  doCitiesMatch,
+  inferCityFromLeadContext,
+  getCitiesForBranch
+} from "./config/branches.js";
 import { createPensionPreviewRouter } from "./routes/bsi-pensiun-preview.js";
 import { createPublicLeadsRouter } from "./routes/public-leads.js";
 import {
@@ -58,7 +69,20 @@ import { hashPassword, verifyPassword, passwordProblem, isDefaultPassword, Passw
 import { LoginLimiter } from "./security/login-limiter.js";
 import { documentVersion, documentHash, documentFileId, documentAccepted } from "./security/application-documents.js";
 import { buildZipBuffer, sanitizeSafeFilename } from "./utils/zip-builder.js";
-import { parseImportFile } from "./utils/lead-import-parser.js";
+import {
+  parseImportFile,
+  parseLeadContacts,
+  resolveLeadContacts,
+  sanitizeCellValue
+} from "./utils/lead-import-parser.js";
+import {
+  buildWorkforceProductivity,
+  planOrExecuteRecall,
+  planOrExecuteAutoDistribute,
+  pickMarketerForImportRow,
+  hasRealFollowUpActivity,
+  prependLeadSystemActivity
+} from "./engines/lead-distribution-engine.js";
 import { todayWibIso, yearMonthWibCompact, isoTimestampToWibDate } from "./utils/time-wib.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -215,13 +239,15 @@ app.use((req, res, next) => {
 
 function sanitizeUser(u) {
   if (!u) return null;
+  const normBranch = normalizeBranch(u.branch || "PUSAT JAKARTA");
   return {
     id: u.id,
     name: u.name,
     email: u.email,
     role: u.role,
     role_label: ROLE_LABEL[u.role] || u.role,
-    branch: normalizeBranch(u.branch || "PUSAT JAKARTA"),
+    branch: normBranch,
+    domicile_city: formatCanonicalCity(u.domicile_city || "", normBranch),
     bank_scope: u.bank_scope || "all_bank",
     phone: u.phone || "",
     active: u.active !== false,
@@ -229,6 +255,32 @@ function sanitizeUser(u) {
     capabilities: { web_restore: !IS_PROD, web_backup: !IS_PROD },
     manager_id: u.manager_id || null,
     manager_name: u.manager_name || null
+  };
+}
+
+function validateDomicileCityForBranch(rawDomicile, targetBranch, allowCrossBranch = false) {
+  if (rawDomicile === undefined) return { ok: true, value: undefined };
+  if (rawDomicile === null || rawDomicile === "") return { ok: true, value: "" };
+  if (typeof rawDomicile !== "string" || rawDomicile.length > 80) {
+    return { ok: false, error: "Kota domisili harus berupa teks maksimal 80 karakter." };
+  }
+  const clean = sanitizeCellValue(rawDomicile);
+  if (!clean) return { ok: true, value: "" };
+
+  const normTarget = normalizeBranch(targetBranch);
+  if (!allowCrossBranch && normTarget && normTarget !== "PUSAT") {
+    const impliedBranch = resolveBranchFromCityOrText(clean, "", "", "");
+    if (impliedBranch && MASTER_BRANCHES.includes(impliedBranch) && impliedBranch !== normTarget) {
+      return {
+        ok: false,
+        error: `Kota domisili '${clean}' berada di cakupan Cabang ${impliedBranch}, tidak sesuai dengan Cabang ${normTarget}.`
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    value: formatCanonicalCity(clean, normTarget) || clean
   };
 }
 
@@ -816,6 +868,29 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
   res.json(sanitizeUser(req.user));
 });
 
+app.patch("/api/auth/domicile", requireAuth, (req, res) => {
+  const actor = currentActor(req);
+  const rawCity = req.body?.domicile_city;
+  if (rawCity === undefined) {
+    return res.status(400).json({ detail: "Field 'domicile_city' wajib disertakan." });
+  }
+  const check = validateDomicileCityForBranch(rawCity, actor.branch, isGlobalBranchScope(actor));
+  if (!check.ok) {
+    return res.status(400).json({ detail: check.error });
+  }
+  withTransaction(() => {
+    actor.domicile_city = check.value || "";
+    addAuditLog(
+      actor,
+      "update_domicile_city",
+      actor.email,
+      `Memperbarui kota domisili menjadi '${actor.domicile_city || "Semua Kota Cabang"}' (${normalizeBranch(actor.branch)})`,
+      req.ip
+    );
+  });
+  res.json({ ok: true, user: sanitizeUser(actor) });
+});
+
 app.post("/api/auth/change-password", requireAuth, asyncHandler(async (req, res) => {
   if (!reserveChangePassword(req, res, req.user)) return;
   const { current_password, new_password } = req.body || {};
@@ -929,7 +1004,7 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       total_leads: visibleLeads.length,
       by_status,
       follow_up_today: today_leads.length,
-      today_leads: today_leads.slice(0, 8),
+      today_leads: today_leads.slice(0, 8).map(serializeLeadForResponse),
       recent_activity: recent_activity.slice(0, 8),
       growth,
       financials: {
@@ -2791,6 +2866,8 @@ const MARKETING_LEAD_ALLOWED_FIELDS = [
   "follow_up_date",
   "notes",
   "phone",
+  "mobile_phone",
+  "telephone",
   "city",
   "birth_date",
   "nopen",
@@ -2800,6 +2877,8 @@ const MARKETING_LEAD_ALLOWED_FIELDS = [
 const LEAD_STRING_FIELDS = [
   "name",
   "phone",
+  "mobile_phone",
+  "telephone",
   "city",
   "birth_date",
   "nopen",
@@ -2819,10 +2898,81 @@ const ADMIN_LEAD_ALLOWED_FIELDS = [
   "assigned_to"
 ];
 
+function serializeLeadForResponse(lead) {
+  if (!lead) return null;
+  const contacts = resolveLeadContacts(lead);
+  return {
+    ...lead,
+    phone: contacts.phone,
+    mobile_phone: contacts.mobile_phone,
+    telephone: contacts.telephone,
+    city_label: formatCanonicalCity(lead.city, lead.branch)
+  };
+}
+
+function countTodayMarketingSelfAllocations(store, userId, todayIso) {
+  let count = 0;
+  for (const r of store?.lead_requests || []) {
+    if (
+      r.requester_id === userId &&
+      r.status === "APPROVED" &&
+      isoTimestampToWibDate(r.processed_at || r.created_at || "") === todayIso
+    ) {
+      count += Number(r.allocated_count || r.requested_count || 0);
+    }
+  }
+  for (const l of store?.leads || []) {
+    if (!Array.isArray(l.activities)) continue;
+    for (const act of l.activities) {
+      if (
+        act &&
+        act.type === "self_city_claim" &&
+        act.actor_id === userId &&
+        isoTimestampToWibDate(act.created_at || "") === todayIso
+      ) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+function isEligiblePoolLeadForMarketing(store, mktUser, lead) {
+  if (!mktUser || !lead || lead.assigned_to) return false;
+  const userBranch = normalizeBranch(mktUser.branch);
+  if (!userBranch || userBranch === "PUSAT") return false;
+  if (normalizeBranch(lead.branch) !== userBranch) return false;
+  if (lead.sales_manager_id && lead.sales_manager_id !== mktUser.manager_id) return false;
+  if (!canBsiUserAccessLead(mktUser, lead, store)) return false;
+  return true;
+}
+
 app.get("/api/leads/meta", requireAuth, (req, res) => {
   const store = getStore();
   const visibleLeads = scopeLeads(store, req.user);
   const branches = Array.from(new Set(visibleLeads.map((l) => l.branch).filter(Boolean)));
+
+  const cityCounts = new Map();
+  let emptyCityCount = 0;
+  for (const l of visibleLeads) {
+    const cityLabel = formatCanonicalCity(l.city, l.branch);
+    if (!cityLabel) {
+      emptyCityCount += 1;
+      continue;
+    }
+    const key = normalizeCityKey(cityLabel);
+    if (!cityCounts.has(key)) {
+      cityCounts.set(key, { value: cityLabel, label: cityLabel, count: 0 });
+    }
+    cityCounts.get(key).count += 1;
+  }
+  const cities = Array.from(cityCounts.values()).sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label)
+  );
+  if (emptyCityCount > 0) {
+    cities.push({ value: "__empty", label: "Belum Ada Kota", count: emptyCityCount });
+  }
+
   const marketers = store.users
     .filter((u) => {
       if (u.role !== "marketing" || u.active === false) return false;
@@ -2838,6 +2988,7 @@ app.get("/api/leads/meta", requireAuth, (req, res) => {
         id: u.id,
         name: u.name,
         branch: normalizeBranch(u.branch),
+        domicile_city: formatCanonicalCity(u.domicile_city || "", u.branch),
         bank_scope: u.bank_scope || "all_bank",
         manager_id: u.manager_id || null,
         manager_name: mgr ? mgr.name : (u.manager_name || null)
@@ -2856,27 +3007,112 @@ app.get("/api/leads/meta", requireAuth, (req, res) => {
       id: u.id,
       name: u.name,
       branch: normalizeBranch(u.branch),
+      domicile_city: formatCanonicalCity(u.domicile_city || "", u.branch),
       bank_scope: u.bank_scope || "all_bank"
     }));
-  res.json({ branches, marketers, sales_managers, master_branches: MASTER_BRANCHES, kanwil_branches: KANWIL_BRANCHES });
+
+  const userBranchNorm = normalizeBranch(req.user.branch);
+  const branch_cities = getCitiesForBranch(
+    userBranchNorm,
+    cities.filter((c) => c.value !== "__empty").map((c) => c.label)
+  );
+
+  let pool_summary = null;
+  if (req.user.role === "marketing") {
+    const todayIso = todayWibIso();
+    const eligiblePool = (store.leads || []).filter((l) => isEligiblePoolLeadForMarketing(store, req.user, l));
+    const poolCityMap = new Map();
+    let emptyPoolCount = 0;
+
+    for (const l of eligiblePool) {
+      const cLabel = formatCanonicalCity(l.city, l.branch);
+      const age = Number(l.age || 0);
+      if (!cLabel) {
+        emptyPoolCount += 1;
+        continue;
+      }
+      const cKey = normalizeCityKey(cLabel);
+      if (!poolCityMap.has(cKey)) {
+        poolCityMap.set(cKey, {
+          value: cLabel,
+          city: cLabel,
+          count: 0,
+          prapen_count: 0,
+          pensiun_count: 0
+        });
+      }
+      const entry = poolCityMap.get(cKey);
+      entry.count += 1;
+      if (age >= 50 && age <= 59) entry.prapen_count += 1;
+      else if (age >= 60) entry.pensiun_count += 1;
+    }
+
+    const poolCities = Array.from(poolCityMap.values()).sort(
+      (a, b) => b.count - a.count || a.city.localeCompare(b.city)
+    );
+    if (emptyPoolCount > 0) {
+      poolCities.push({
+        value: "__empty",
+        city: "Kota Lainnya / Belum Terisi",
+        count: emptyPoolCount,
+        prapen_count: 0,
+        pensiun_count: 0
+      });
+    }
+
+    const usedToday = countTodayMarketingSelfAllocations(store, req.user.id, todayIso);
+    const dailyLimit = 5;
+    const remainingToday = Math.max(0, dailyLimit - usedToday);
+    const myLeads = (store.leads || []).filter((l) => l.assigned_to === req.user.id);
+    const untouchedCount = myLeads.filter((l) => l.status === "baru" && !hasRealFollowUpActivity(l)).length;
+
+    pool_summary = {
+      branch: userBranchNorm,
+      domicile_city: formatCanonicalCity(req.user.domicile_city || "", userBranchNorm),
+      total_available: eligiblePool.length,
+      cities: poolCities,
+      daily_limit: dailyLimit,
+      used_today: usedToday,
+      remaining_today: remainingToday,
+      untouched_leads_count: untouchedCount,
+      can_claim_today: remainingToday > 0 && untouchedCount <= 15 && eligiblePool.length > 0
+    };
+  }
+
+  res.json({
+    branches,
+    cities,
+    branch_cities,
+    branch_cities_map: BRANCH_CITIES,
+    pool_summary,
+    marketers,
+    sales_managers,
+    master_branches: MASTER_BRANCHES,
+    kanwil_branches: KANWIL_BRANCHES
+  });
 });
 
 app.get("/api/leads", requireAuth, (req, res) => {
   const store = getStore();
   let list = scopeLeads(store, req.user);
-  const { q, status, branch, assigned, follow_up, manager_id } = req.query;
+  const { q, status, branch, city, assigned, follow_up, manager_id } = req.query;
   const page = parseBoundedPage(req.query.page);
   const pageSize = parseBoundedPageSize(req.query.page_size, 10);
   const todayIso = todayWibIso();
 
   if (q) {
     const sq = String(q).toLowerCase();
-    list = list.filter((l) =>
-      String(l.name || "").toLowerCase().includes(sq) ||
-      String(l.phone || "").toLowerCase().includes(sq) ||
-      String(l.nopen || "").toLowerCase().includes(sq) ||
-      String(l.city || "").toLowerCase().includes(sq)
-    );
+    list = list.filter((l) => {
+      const contacts = resolveLeadContacts(l);
+      return (
+        String(l.name || "").toLowerCase().includes(sq) ||
+        String(contacts.phone || "").toLowerCase().includes(sq) ||
+        String(contacts.mobile_phone || "").toLowerCase().includes(sq) ||
+        String(contacts.telephone || "").toLowerCase().includes(sq) ||
+        String(l.nopen || "").toLowerCase().includes(sq) ||
+        String(formatCanonicalCity(l.city, l.branch) || l.city || "").toLowerCase().includes(sq)
+      );
+    });
   }
   if (manager_id === "unassigned_sm") {
     list = list.filter(
@@ -2893,23 +3129,44 @@ app.get("/api/leads", requireAuth, (req, res) => {
   }
   if (status) list = list.filter((l) => l.status === status);
   if (branch) list = list.filter((l) => l.branch === branch);
+  if (city) {
+    if (city === "__empty") {
+      list = list.filter((l) => formatCanonicalCity(l.city, l.branch) === "");
+    } else {
+      list = list.filter((l) => doCitiesMatch(l.city, String(city), l.branch));
+    }
+  }
   if (assigned === "unassigned") list = list.filter((l) => !l.assigned_to);
   else if (assigned) list = list.filter((l) => l.assigned_to === assigned);
   if (follow_up === "today") list = list.filter((l) => l.follow_up_date === todayIso);
   else if (follow_up === "overdue") list = list.filter((l) => l.follow_up_date && l.follow_up_date < todayIso);
 
   const total = list.length;
-  const items = list.slice((page - 1) * pageSize, page * pageSize);
+  const items = list.slice((page - 1) * pageSize, page * pageSize).map(serializeLeadForResponse);
   res.json({ items, total, page, page_size: pageSize });
 });
 
 app.post("/api/leads", requireAuth, requireRoles("super_admin", "admin_ops", "admin_branch", "sales_manager"), (req, res) => {
   const store = getStore();
   const body = req.body || {};
+  for (const key of ["name", "phone", "mobile_phone", "telephone", "city", "branch", "source", "nopen", "nip"]) {
+    if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "string") {
+      return res.status(400).json({ detail: `Format field '${key}' tidak valid.` });
+    }
+  }
   const err = validateNonNegativeFields(body, ["pension_salary"]);
   if (err) return res.status(400).json({ detail: err });
   const textErr = validateTextLengthLimit(body, ["notes"]);
   if (textErr) return res.status(400).json({ detail: textErr });
+
+  const contacts = parseLeadContacts({
+    rawMobile: body.mobile_phone,
+    rawTelephone: body.telephone,
+    rawPhone: body.phone
+  });
+  if (!contacts.phone && !String(body.nopen || "").trim() && !String(body.nip || "").trim()) {
+    return res.status(400).json({ detail: "Isi minimal salah satu kontak nasabah (Nomor HP atau Nomor Telepon)." });
+  }
 
   const targetBranch = normalizeBranch(body.branch || req.user.branch || "BANDUNG");
   if (!canAccessBranch(req.user, targetBranch)) {
@@ -2938,19 +3195,23 @@ app.post("/api/leads", requireAuth, requireRoles("super_admin", "admin_ops", "ad
       : resolveSmForMarketing(store, marketer, body.sales_manager_id || null, body.sales_manager_name || null);
 
   const ageObj = body.birth_date ? computeAgeDetail(body.birth_date) : { years: 65 };
+  const resolvedCity = sanitizeCellValue(body.city || "");
+
   const lead = withTransaction(() => {
     const createdLead = {
       id: `lead-${crypto.randomUUID()}`,
-      name: String(body.name || "CALON DEBITUR BARU").trim(),
-      phone: String(body.phone || "").trim(),
-      nopen: String(body.nopen || "").trim(),
-      nip: String(body.nip || body.nopen || "").trim(),
+      name: sanitizeCellValue(body.name || "CALON DEBITUR BARU") || "CALON DEBITUR BARU",
+      phone: contacts.phone,
+      mobile_phone: contacts.mobile_phone,
+      telephone: contacts.telephone,
+      nopen: sanitizeCellValue(body.nopen || ""),
+      nip: sanitizeCellValue(body.nip || body.nopen || ""),
       birth_date: body.birth_date || null,
       age: ageObj.years,
       pension_salary: Number(body.pension_salary || 0),
-      city: String(body.city || "Kota Bandung").trim(),
+      city: resolvedCity,
       branch: targetBranch,
-      source: String(body.source || "Input Manual").trim(),
+      source: sanitizeCellValue(body.source || "Input Manual") || "Input Manual",
       status: "baru",
       follow_up_date: body.follow_up_date || todayWibIso(),
       assigned_to: marketer ? marketer.id : null,
@@ -2967,8 +3228,361 @@ app.post("/api/leads", requireAuth, requireRoles("super_admin", "admin_ops", "ad
     addAuditLog(req.user, "create_lead", createdLead.name, `Menambahkan lead baru ${createdLead.name} (${createdLead.branch})`, req.ip);
     return createdLead;
   });
-  res.json(lead);
+  res.json(serializeLeadForResponse(lead));
 });
+
+// ============================================================================
+// MARKETING SELF-PICK BY CITY & CENTRAL RECALL / AUTO-DISTRIBUTION ENDPOINTS
+// ============================================================================
+app.post("/api/leads/claim-by-city", requireAuth, requireRoles("marketing"), (req, res) => {
+  const actor = currentActor(req);
+  const store = getStore();
+  const body = req.body || {};
+
+  const requestedCount =
+    body.count !== undefined && body.count !== null ? Number(body.count) : 5;
+  if (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > 5) {
+    return res.status(400).json({
+      detail: "Jumlah database yang diambil harus berupa angka bulat antara 1 hingga 5 data."
+    });
+  }
+
+  const userBranch = normalizeBranch(actor.branch);
+  if (!userBranch || userBranch === "PUSAT") {
+    return res.status(400).json({
+      detail: "Akun Anda belum memiliki penugasan kantor cabang resmi. Hubungi Admin Operasional."
+    });
+  }
+
+  const rawCity = typeof body.city === "string" ? body.city.trim() : "";
+  const saveAsDomicile = body.save_as_domicile !== false;
+  if (rawCity && rawCity !== "__all" && rawCity !== "__empty") {
+    const domCheck = validateDomicileCityForBranch(rawCity, userBranch, false);
+    if (!domCheck.ok) {
+      return res.status(400).json({ detail: domCheck.error });
+    }
+  }
+
+  const todayIso = todayWibIso();
+  const usedToday = countTodayMarketingSelfAllocations(store, actor.id, todayIso);
+  const remainingToday = Math.max(0, 5 - usedToday);
+  if (remainingToday <= 0) {
+    return res.status(400).json({
+      detail: "Kuota pengambilan database mandiri hari ini (maksimal 5 data/hari) telah terpenuhi. Silakan ambil kembali besok."
+    });
+  }
+
+  const myLeads = (store.leads || []).filter((l) => l.assigned_to === actor.id);
+  const untouchedCount = myLeads.filter((l) => l.status === "baru" && !hasRealFollowUpActivity(l)).length;
+  if (untouchedCount > 15) {
+    return res.status(400).json({
+      detail: `Anda masih memiliki ${untouchedCount} prospek berstatus 'Baru' yang belum di-follow up. Tindak lanjuti terlebih dahulu sebelum mengambil database baru.`
+    });
+  }
+
+  const targetSegment = String(body.target_segment || "all").trim();
+  const maxTake = Math.min(requestedCount, remainingToday);
+
+  const outcome = withTransaction(() => {
+    const freshUser = store.users.find((u) => u.id === actor.id);
+    if (!freshUser || freshUser.active === false) {
+      return { ok: false, status: 403, error: "Akun tidak aktif." };
+    }
+
+    // Re-check kuota di dalam transaksi
+    const txUsed = countTodayMarketingSelfAllocations(store, freshUser.id, todayIso);
+    const txRemaining = Math.max(0, 5 - txUsed);
+    if (txRemaining <= 0) {
+      return { ok: false, status: 400, error: "Kuota harian (5 data) telah habis." };
+    }
+
+    if (saveAsDomicile && rawCity && rawCity !== "__all" && rawCity !== "__empty") {
+      freshUser.domicile_city = formatCanonicalCity(rawCity, userBranch) || sanitizeCellValue(rawCity);
+    }
+
+    const matchCityFilter = (l) => {
+      if (!isEligiblePoolLeadForMarketing(store, freshUser, l)) return false;
+      if (!rawCity || rawCity === "__all") return true;
+      if (rawCity === "__empty") return formatCanonicalCity(l.city, l.branch) === "";
+      return doCitiesMatch(l.city, rawCity, l.branch);
+    };
+
+    let candidates = (store.leads || []).filter((l) => {
+      if (!matchCityFilter(l)) return false;
+      const age = Number(l.age || 0);
+      if (targetSegment === "prapen") return age >= 50 && age <= 59;
+      if (targetSegment === "pensiun") return age >= 60;
+      return true;
+    });
+
+    if (candidates.length === 0 && targetSegment !== "all") {
+      candidates = (store.leads || []).filter((l) => matchCityFilter(l));
+    }
+
+    if (candidates.length === 0) {
+      const cityDesc = rawCity && rawCity !== "__all" ? ` untuk daerah ${rawCity === "__empty" ? "Tanpa Kota" : rawCity}` : "";
+      return {
+        ok: false,
+        status: 400,
+        error: `Stok database belum ditugaskan di Cabang ${userBranch}${cityDesc} saat ini sedang kosong.`
+      };
+    }
+
+    // Prioritaskan antrean SM pembina terlebih dahulu
+    if (freshUser.manager_id) {
+      candidates.sort((a, b) => {
+        const aOwn = a.sales_manager_id === freshUser.manager_id ? 0 : 1;
+        const bOwn = b.sales_manager_id === freshUser.manager_id ? 0 : 1;
+        return aOwn - bOwn;
+      });
+    }
+
+    const picked = candidates.slice(0, Math.min(maxTake, txRemaining));
+    const nowIso = new Date().toISOString();
+    const smInfo = resolveSmForMarketing(store, freshUser);
+    const cityChosenLabel =
+      rawCity && rawCity !== "__all"
+        ? (rawCity === "__empty" ? "Tanpa Kota Spesifik" : formatCanonicalCity(rawCity, userBranch) || rawCity)
+        : "Semua Kota Cabang";
+
+    for (const lead of picked) {
+      lead.assigned_to = freshUser.id;
+      lead.assigned_name = freshUser.name;
+      lead.sales_manager_id = smInfo.sales_manager_id;
+      lead.sales_manager_name = smInfo.sales_manager_name;
+      lead.updated_at = nowIso;
+      for (const s of store.simulations || []) {
+        if (s.lead_id === lead.id && s.status === "saved" && !s.marketing_id) {
+          s.marketing_id = freshUser.id;
+          s.sales_manager_id = smInfo.sales_manager_id;
+          s.sales_manager_name = smInfo.sales_manager_name;
+        }
+      }
+      if (!Array.isArray(lead.activities)) lead.activities = [];
+      lead.activities.unshift({
+        id: `act-${crypto.randomUUID()}`,
+        type: "self_city_claim",
+        actor_id: freshUser.id,
+        user_name: freshUser.name,
+        notes: `Diambil mandiri oleh Marketing ${freshUser.name} berdasarkan pilihan daerah (${cityChosenLabel})`,
+        created_at: nowIso
+      });
+    }
+
+    addAuditLog(
+      freshUser,
+      "claim_leads_by_city",
+      cityChosenLabel,
+      `Marketing ${freshUser.name} memilih & mengambil ${picked.length} leads daerah '${cityChosenLabel}' (${userBranch})`,
+      req.ip
+    );
+
+    return {
+      ok: true,
+      allocated_count: picked.length,
+      city: cityChosenLabel,
+      domicile_city: freshUser.domicile_city || "",
+      remaining_today: Math.max(0, txRemaining - picked.length),
+      leads: picked.map(serializeLeadForResponse)
+    };
+  });
+
+  if (!outcome.ok) {
+    return res.status(outcome.status || 400).json({ detail: outcome.error });
+  }
+  res.json(outcome);
+});
+
+app.get(
+  "/api/leads/distribution-overview",
+  requireAuth,
+  requireRoles("super_admin", "admin_ops"),
+  (req, res) => {
+    const store = getStore();
+    const filterBranch = req.query?.branch ? normalizeBranch(String(req.query.branch)) : "";
+    const wf = buildWorkforceProductivity(store, {
+      isDirectSmApplicationFn: isDirectSmApplication
+    });
+
+    const poolByBranch = {};
+    const poolByCity = {};
+    let totalPool = 0;
+
+    for (const l of store.leads || []) {
+      if (l.assigned_to || l.sales_manager_id) continue;
+      const br = normalizeBranch(l.branch) || "LAINNYA";
+      if (filterBranch && br !== filterBranch) continue;
+      totalPool += 1;
+      poolByBranch[br] = (poolByBranch[br] || 0) + 1;
+      const ct = formatCanonicalCity(l.city, br) || "Tanpa Kota Spesifik";
+      const key = `${br}::${ct}`;
+      if (!poolByCity[key]) {
+        poolByCity[key] = { branch: br, city: ct, value: ct === "Tanpa Kota Spesifik" ? "__empty" : ct, count: 0 };
+      }
+      poolByCity[key].count += 1;
+    }
+
+    const recallUnproductivePreview = planOrExecuteRecall(
+      store,
+      {
+        dry_run: true,
+        branch: filterBranch,
+        source_scope: "unproductive_only",
+        include_stalled_followup: false,
+        min_idle_days: 0
+      },
+      { isDirectSmApplicationFn: isDirectSmApplication }
+    );
+
+    const recallAllPreview = planOrExecuteRecall(
+      store,
+      {
+        dry_run: true,
+        branch: filterBranch,
+        source_scope: "all_assigned",
+        include_stalled_followup: false,
+        min_idle_days: 0
+      },
+      { isDirectSmApplicationFn: isDirectSmApplication }
+    );
+
+    const marketers = filterBranch
+      ? wf.marketers.filter((m) => m.branch === filterBranch)
+      : wf.marketers;
+    const sales_managers = filterBranch
+      ? wf.sales_managers.filter((sm) => sm.branch === filterBranch)
+      : wf.sales_managers;
+
+    res.json({
+      total_pool: totalPool,
+      pool_by_branch: poolByBranch,
+      pool_cities: Object.values(poolByCity).sort((a, b) => b.count - a.count),
+      recallable_unproductive_count: recallUnproductivePreview.recalled_count,
+      recallable_all_baru_count: recallAllPreview.recalled_count,
+      protected_leads_count: recallAllPreview.protected_skipped_count,
+      marketers,
+      sales_managers
+    });
+  }
+);
+
+app.post(
+  "/api/leads/recall",
+  requireAuth,
+  requireRoles("super_admin", "admin_ops"),
+  (req, res) => {
+    const actor = currentActor(req);
+    const store = getStore();
+    const body = req.body || {};
+    const dryRun = body.dry_run !== false;
+    const sourceScope = ["unproductive_only", "all_assigned", "specific_users"].includes(body.source_scope)
+      ? body.source_scope
+      : "unproductive_only";
+    const minIdleDays = Math.max(0, Math.min(365, Number(body.min_idle_days) || 0));
+
+    const opts = {
+      dry_run: dryRun,
+      branch: typeof body.branch === "string" ? body.branch.trim() : "",
+      city: typeof body.city === "string" ? body.city.trim() : "",
+      source_scope: sourceScope,
+      user_ids: Array.isArray(body.user_ids) ? body.user_ids.map(String) : [],
+      include_stalled_followup: body.include_stalled_followup === true,
+      min_idle_days: minIdleDays,
+      actorName: actor.name
+    };
+
+    if (dryRun) {
+      const preview = planOrExecuteRecall(store, opts, {
+        isDirectSmApplicationFn: isDirectSmApplication
+      });
+      return res.json(preview);
+    }
+
+    const executed = withTransaction(() => {
+      const resExec = planOrExecuteRecall(store, opts, {
+        isDirectSmApplicationFn: isDirectSmApplication
+      });
+      if (resExec.recalled_count > 0) {
+        addAuditLog(
+          actor,
+          "recall_leads",
+          opts.branch || "ALL_BRANCH",
+          `Menarik kembali ${resExec.recalled_count} leads mengendap ke Pool Terpusat (mode: ${sourceScope}, terlindungi dilewati: ${resExec.protected_skipped_count})`,
+          req.ip
+        );
+      }
+      return resExec;
+    });
+
+    res.json(executed);
+  }
+);
+
+app.post(
+  "/api/leads/auto-distribute",
+  requireAuth,
+  requireRoles("super_admin", "admin_ops"),
+  (req, res) => {
+    const actor = currentActor(req);
+    const store = getStore();
+    const body = req.body || {};
+    const dryRun = body.dry_run !== false;
+    const targetMode = body.target_mode === "selected_targets" ? "selected_targets" : "smart_auto";
+    const recallScope = ["unproductive_only", "all_assigned"].includes(body.recall_scope)
+      ? body.recall_scope
+      : "unproductive_only";
+    const maxPerMarketer = Math.max(1, Math.min(200, Number(body.max_per_marketer) || 15));
+    const minIdleDays = Math.max(0, Math.min(365, Number(body.min_idle_days) || 0));
+
+    if (targetMode === "selected_targets" && (!Array.isArray(body.target_ids) || body.target_ids.length === 0)) {
+      return res.status(400).json({
+        detail: "Pilih minimal satu Tim Sales Manager atau Marketing tujuan pada mode penugasan terarah."
+      });
+    }
+
+    const opts = {
+      dry_run: dryRun,
+      branch: typeof body.branch === "string" ? body.branch.trim() : "",
+      city: typeof body.city === "string" ? body.city.trim() : "",
+      recall_first: body.recall_first === true,
+      recall_scope: recallScope,
+      include_stalled_followup: body.include_stalled_followup === true,
+      min_idle_days: minIdleDays,
+      target_mode: targetMode,
+      target_ids: Array.isArray(body.target_ids) ? body.target_ids.map(String) : [],
+      max_per_marketer: maxPerMarketer,
+      allow_sm_queue_fallback: body.allow_sm_queue_fallback !== false,
+      actorName: actor.name
+    };
+
+    const helpers = {
+      canBsiUserAccessLeadFn: canBsiUserAccessLead,
+      resolveSmForMarketingFn: resolveSmForMarketing,
+      isDirectSmApplicationFn: isDirectSmApplication
+    };
+
+    if (dryRun) {
+      const preview = planOrExecuteAutoDistribute(store, opts, helpers);
+      return res.json(preview);
+    }
+
+    const executed = withTransaction(() => {
+      const resExec = planOrExecuteAutoDistribute(store, opts, helpers);
+      if (resExec.distributed_count > 0 || resExec.recall_summary.recalled_count > 0) {
+        addAuditLog(
+          actor,
+          "auto_distribute_leads",
+          opts.branch || "ALL_BRANCH",
+          `Distribusi Otomatis Leads: ${resExec.recall_summary.recalled_count} ditarik, ${resExec.distributed_count} disebar ke ${resExec.recipients.length} penerima (${resExec.city_matched_count} cocok domisili kota)`,
+          req.ip
+        );
+      }
+      return resExec;
+    });
+
+    res.json(executed);
+  }
+);
 
 app.post("/api/leads/assign", requireAuth, requireRoles("super_admin", "admin_ops", "admin_branch", "sales_manager"), (req, res) => {
   const { lead_ids = [], user_id, sales_manager_id } = req.body || {};
@@ -3512,7 +4126,7 @@ app.get("/api/leads/:id", requireAuth, (req, res) => {
   const simulations = store.simulations.filter(
     (s) => s.lead_id === lead.id && canAccessSimulation(req.user, s, store)
   );
-  res.json({ ...lead, simulations });
+  res.json({ ...serializeLeadForResponse(lead), simulations });
 });
 
 app.patch("/api/leads/:id", requireAuth, (req, res) => {
@@ -3581,12 +4195,19 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
   }
 
   withTransaction(() => {
+    const currentContacts = resolveLeadContacts(lead);
+    const touchesSplitContacts = body.mobile_phone !== undefined || body.telephone !== undefined;
+    const touchesLegacyPhoneOnly = !touchesSplitContacts && body.phone !== undefined;
+
     for (const key of allowedFields) {
+      if (key === "phone" || key === "mobile_phone" || key === "telephone") continue;
       if (body[key] !== undefined) {
         if (key === "pension_salary") {
           lead.pension_salary = Number(body.pension_salary);
         } else if (key === "branch") {
           lead.branch = normalizeBranch(body.branch);
+        } else if (key === "city") {
+          lead.city = sanitizeCellValue(body.city || "");
         } else if (key === "assigned_to") {
           const m = body.assigned_to ? store.users.find((u) => u.id === body.assigned_to) : null;
           lead.assigned_to = m ? m.id : null;
@@ -3614,6 +4235,25 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
         }
       }
     }
+
+    if (touchesSplitContacts) {
+      const nextContacts = parseLeadContacts({
+        rawMobile: body.mobile_phone !== undefined ? body.mobile_phone : currentContacts.mobile_phone,
+        rawTelephone: body.telephone !== undefined ? body.telephone : currentContacts.telephone
+      });
+      lead.mobile_phone = nextContacts.mobile_phone;
+      lead.telephone = nextContacts.telephone;
+      lead.phone = nextContacts.phone;
+    } else if (touchesLegacyPhoneOnly) {
+      const nextContacts = parseLeadContacts({
+        rawPhone: body.phone,
+        rawTelephone: currentContacts.telephone
+      });
+      lead.mobile_phone = nextContacts.mobile_phone;
+      lead.telephone = nextContacts.telephone;
+      lead.phone = nextContacts.phone;
+    }
+
     if (body.birth_date && allowedFields.includes("birth_date")) {
       const ageObj = computeAgeDetail(body.birth_date);
       if (ageObj?.years) lead.age = ageObj.years;
@@ -3621,7 +4261,7 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
     lead.updated_at = new Date().toISOString();
     addAuditLog(req.user, "update_lead", lead.name, `Memperbarui data/status lead menjadi ${lead.status}`, req.ip);
   });
-  res.json(lead);
+  res.json(serializeLeadForResponse(lead));
 });
 
 app.post("/api/leads/:id/activities", requireAuth, (req, res) => {
@@ -3746,7 +4386,7 @@ app.get("/api/imports", requireAuth, requireRoles("super_admin", "admin_ops", "a
 });
 
 app.get("/api/imports/template", requireAuth, requireRoles("super_admin", "admin_ops", "admin_branch", "sales_manager"), (req, res) => {
-  const csv = "Nama,Telepon,Kota,Cabang,Sumber,NOPEN,NIP,Gaji Pensiun,Tanggal Lahir,Sales Manager,Marketing\nH. AHMAD SUBAGJA,081234567890,Kota Bandung,BANDUNG,Data Taspen,195201011977031001,195201011977031001,4650000,1952-01-01,,\n";
+  const csv = "Nama,Nomor HP,Telepon,Kota,Cabang,Sumber,NOPEN,NIP,Gaji Pensiun,Tanggal Lahir,Sales Manager,Marketing\nH. AHMAD SUBAGJA,081234567890,0224201234,Kota Bandung,BANDUNG,Data Taspen,195201011977031001,195201011977031001,4650000,1952-01-01,,\n";
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", 'attachment; filename="template_impor_leads.csv"');
   res.send(csv);
@@ -3797,12 +4437,18 @@ app.post("/api/imports", requireAuth, requireRoles("super_admin", "admin_ops", "
     const existingPhones = new Set();
     const existingNopens = new Set();
     for (const l of store.leads) {
-      if (l.phone && l.phone !== "080000000000") existingPhones.add(l.phone);
+      const c = resolveLeadContacts(l);
+      if (c.phone) existingPhones.add(c.phone);
+      if (c.mobile_phone) existingPhones.add(c.mobile_phone);
+      if (c.telephone) existingPhones.add(c.telephone);
       if (l.nopen) existingNopens.add(String(l.nopen).trim());
     }
     const batchPhones = new Set();
     const batchNopens = new Set();
     const todayIso = todayWibIso();
+    const wfImport = buildWorkforceProductivity(store, {
+      isDirectSmApplicationFn: isDirectSmApplication
+    });
     const smsByBranch = new Map();
     const marketersByBranch = new Map();
     for (const u of store.users) {
@@ -3820,23 +4466,44 @@ app.post("/api/imports", requireAuth, requireRoles("super_admin", "admin_ops", "
 
     for (let i = 0; i < parsed.rows.length; i++) {
       const row = parsed.rows[i];
-      const { name, phone, city, branch_hint, source, nopen, nip, salary, birth_date, age, sales_manager_hint, marketing_hint } = row;
-      const cleanPhone = phone && phone !== "080000000000" ? String(phone).trim() : "";
+      const {
+        name,
+        phone,
+        mobile_phone,
+        telephone,
+        city,
+        branch_hint,
+        source,
+        nopen,
+        nip,
+        salary,
+        birth_date,
+        age,
+        sales_manager_hint,
+        marketing_hint
+      } = row;
+      const cleanMobile = mobile_phone && mobile_phone !== "080000000000" ? String(mobile_phone).trim() : "";
+      const cleanTel = telephone && telephone !== "080000000000" ? String(telephone).trim() : "";
+      const cleanPhone = cleanMobile || cleanTel || (phone && phone !== "080000000000" ? String(phone).trim() : "");
       const cleanNopen = nopen ? String(nopen).trim() : "";
 
-      // Cegah duplikasi O(1) via Set (abaikan nomor telepon kosong "")
-      if (
+      // Cegah duplikasi O(1) via Set di semua slot nomor kontak & NOPEN
+      const hasDupContact =
         (cleanPhone && (existingPhones.has(cleanPhone) || batchPhones.has(cleanPhone))) ||
-        (cleanNopen && (existingNopens.has(cleanNopen) || batchNopens.has(cleanNopen)))
-      ) {
+        (cleanMobile && (existingPhones.has(cleanMobile) || batchPhones.has(cleanMobile))) ||
+        (cleanTel && (existingPhones.has(cleanTel) || batchPhones.has(cleanTel)));
+      if (hasDupContact || (cleanNopen && (existingNopens.has(cleanNopen) || batchNopens.has(cleanNopen)))) {
         skipped_duplicates++;
         continue;
       }
       if (cleanPhone) batchPhones.add(cleanPhone);
+      if (cleanMobile) batchPhones.add(cleanMobile);
+      if (cleanTel) batchPhones.add(cleanTel);
       if (cleanNopen) batchNopens.add(cleanNopen);
 
       // Resolusi Cabang Kanonikal
       const targetBranch = explicitBranch || resolveBranchFromCityOrText(city, branch_hint, "") || "BANDUNG";
+      const cleanCity = inferCityFromLeadContext(city, branch_hint, row.sheet || "");
 
       // Ambil daftar Sales Manager & Marketing Aktif pada cabang tujuan (patuh bank_scope pengunggah)
       const branchSms = smsByBranch.get(targetBranch) || [];
@@ -3915,11 +4582,14 @@ app.post("/api/imports", requireAuth, requireRoles("super_admin", "admin_ops", "
             // Jika SM tersebut belum memiliki marketing aktif, masukkan ke Antrean SM tersebut (JANGAN bocor ke SM lain!).
             const smTeam = branchMarketers.filter((u) => u.manager_id === specificSmUser.id);
             if (smTeam.length > 0) {
-              if (smTeamPointers[specificSmUser.id] === undefined) {
-                smTeamPointers[specificSmUser.id] = 0;
-              }
-              const marketer = smTeam[smTeamPointers[specificSmUser.id] % smTeam.length];
-              smTeamPointers[specificSmUser.id]++;
+              const { marketer } = pickMarketerForImportRow(
+                smTeam,
+                cleanCity,
+                targetBranch,
+                smTeamPointers,
+                specificSmUser.id,
+                wfImport.mktById
+              );
               assignedTo = marketer.id;
               assignedName = marketer.name;
               salesManagerId = specificSmUser.id;
@@ -3932,13 +4602,16 @@ app.post("/api/imports", requireAuth, requireRoles("super_admin", "admin_ops", "
               smQueueCount++;
             }
           } else {
-            // Admin memilih "Otomatis" untuk seluruh cabang (lintas semua SM di cabang tersebut)
+            // Admin memilih "Otomatis" untuk seluruh cabang (memprioritaskan kecocokan Kota Domisili & Produktivitas)
             if (branchMarketers.length > 0) {
-              if (branchPointers[targetBranch] === undefined) {
-                branchPointers[targetBranch] = 0;
-              }
-              const marketer = branchMarketers[branchPointers[targetBranch] % branchMarketers.length];
-              branchPointers[targetBranch]++;
+              const { marketer } = pickMarketerForImportRow(
+                branchMarketers,
+                cleanCity,
+                targetBranch,
+                branchPointers,
+                targetBranch,
+                wfImport.mktById
+              );
               assignedTo = marketer.id;
               assignedName = marketer.name;
               const smInfo = resolveSmForMarketing(store, marketer);
@@ -4006,7 +4679,9 @@ app.post("/api/imports", requireAuth, requireRoles("super_admin", "admin_ops", "
         id: `lead-${crypto.randomUUID()}`,
         name,
         phone: cleanPhone,
-        city: city || "Kota Bandung",
+        mobile_phone: cleanMobile || (/^08/.test(cleanPhone) ? cleanPhone : ""),
+        telephone: cleanTel || (/^0[1-79]/.test(cleanPhone) ? cleanPhone : ""),
+        city: cleanCity,
         branch: targetBranch,
         source: source || "Impor Database",
         nopen: cleanNopen,
@@ -5037,6 +5712,14 @@ app.post("/api/users", requireAuth, requireRoles("super_admin", "admin_ops"), as
   if (!canAccessBranch(req.user, targetBranch)) {
     return res.status(403).json({ detail: "Anda tidak dapat membuat pengguna untuk cabang lain." });
   }
+  const domicileCheck = validateDomicileCityForBranch(
+    body.domicile_city,
+    targetBranch,
+    ["super_admin", "admin_ops"].includes(targetRole)
+  );
+  if (!domicileCheck.ok) {
+    return res.status(400).json({ detail: domicileCheck.error });
+  }
   if (store.users.some((u) => u.email.toLowerCase() === String(body.email || "").trim().toLowerCase())) {
     return res.status(400).json({ detail: "Email sudah terdaftar." });
   }
@@ -5082,6 +5765,7 @@ app.post("/api/users", requireAuth, requireRoles("super_admin", "admin_ops"), as
       must_change_password: IS_PROD,
       role: targetRole,
       branch: targetBranch,
+      domicile_city: domicileCheck.value || "",
       bank_scope: bankScope,
       phone: String(body.phone || "").trim(),
       active: true,
@@ -5116,7 +5800,7 @@ app.patch("/api/users/:id", requireAuth, requireRoles("super_admin", "admin_ops"
     return res.status(403).json({ detail: "Sales Manager hanya dapat mengubah akun Marketing yang berada di dalam tim binaannya sendiri." });
   }
 
-  const { name, role, branch, bank_scope, phone, active, password, manager_id } = req.body || {};
+  const { name, role, branch, domicile_city, bank_scope, phone, active, password, manager_id } = req.body || {};
   const changesCredentialOrStatus = (password !== undefined && password !== "" && password !== null) || active !== undefined;
   if (changesCredentialOrStatus && !["super_admin", "admin_ops"].includes(req.user.role)) {
     return res.status(403).json({
@@ -5149,6 +5833,19 @@ app.patch("/api/users/:id", requireAuth, requireRoles("super_admin", "admin_ops"
     if (!canAccessBranch(req.user, normBranch)) {
       return res.status(403).json({ detail: "Anda tidak dapat memindahkan pengguna ke cabang lain." });
     }
+  }
+  const effectiveBranchForDomicile =
+    branch !== undefined && isGlobalBranchScope(req.user)
+      ? normalizeBranch(branch)
+      : normalizeBranch(target.branch);
+  const effectiveRoleForDomicile = role !== undefined ? role : target.role;
+  const patchDomicileCheck = validateDomicileCityForBranch(
+    domicile_city,
+    effectiveBranchForDomicile,
+    ["super_admin", "admin_ops"].includes(effectiveRoleForDomicile)
+  );
+  if (!patchDomicileCheck.ok) {
+    return res.status(400).json({ detail: patchDomicileCheck.error });
   }
 
   let newManagerId = undefined;
@@ -5199,6 +5896,17 @@ app.patch("/api/users/:id", requireAuth, requireRoles("super_admin", "admin_ops"
     const branchChanged =
       branch !== undefined && isGlobalBranchScope(req.user) && normalizeBranch(branch) !== normalizeBranch(target.branch);
     if (branch !== undefined && isGlobalBranchScope(req.user)) target.branch = normalizeBranch(branch);
+    if (patchDomicileCheck.value !== undefined) {
+      target.domicile_city = patchDomicileCheck.value;
+    } else if (branchChanged && target.domicile_city) {
+      // Bersihkan domisili lama bila user dipindah ke cabang yang berbeda wilayahnya
+      const recheck = validateDomicileCityForBranch(
+        target.domicile_city,
+        target.branch,
+        ["super_admin", "admin_ops"].includes(target.role)
+      );
+      if (!recheck.ok) target.domicile_city = "";
+    }
     if (bank_scope !== undefined && ["super_admin", "admin_ops"].includes(req.user.role)) {
       target.bank_scope = bank_scope === "bsi_only" ? "bsi_only" : "all_bank";
     }

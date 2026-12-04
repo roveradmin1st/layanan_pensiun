@@ -266,7 +266,12 @@ export function createPublicLeadsRouter({
 
       // 5. Transactional persistence & Anti-Customer Enumeration (Seam #2, #3, #4)
       withTransaction((store) => {
-        const isDuplicate = store.leads.some((l) => l.phone === normalizedPhone);
+        const isDuplicate = store.leads.some(
+          (l) =>
+            l.phone === normalizedPhone ||
+            l.mobile_phone === normalizedPhone ||
+            l.telephone === normalizedPhone
+        );
         if (isDuplicate) {
           addPublicAuditLog(
             "public_lead_duplicate",
@@ -285,6 +290,8 @@ export function createPublicLeadsRouter({
           id: `lead-web-${crypto.randomUUID()}`,
           name: cleanName,
           phone: normalizedPhone,
+          mobile_phone: normalizedPhone,
+          telephone: "",
           nopen: "",
           nip: "",
           birth_date: null,

@@ -8,7 +8,7 @@
 
 import zlib from "node:zlib";
 import { computeAgeDetail } from "../engines/calc-engine.js";
-import { normalizeBranch, resolveBranchFromCityOrText } from "../config/branches.js";
+import { normalizeBranch, resolveBranchFromCityOrText, inferCityFromLeadContext } from "../config/branches.js";
 
 const MAX_DECOMPRESSED_XML_BYTES = 16 * 1024 * 1024; // 16 MB max per single XML entry
 const MAX_TOTAL_DECOMPRESSED_BYTES = 32 * 1024 * 1024; // 32 MB max total accumulated bytes
@@ -109,6 +109,188 @@ export function parsePhone(raw) {
   }
 
   return candidate;
+}
+
+/**
+ * Normalisasi 1 kandidat nomor kontak menjadi nomor HP seluler ("08...") atau Telepon PSTN ("021...", "061...", dll.)
+ */
+export function normalizeSingleContactNumber(rawSegment) {
+  if (rawSegment == null) return null;
+  const s = String(rawSegment).trim();
+  if (!s || s === "-" || s === "0" || s === "080000000000") return null;
+
+  let clean = s.replace(/[^0-9+]/g, "");
+  if (!clean) return null;
+
+  // Abaikan NIK (16 digit) atau NIP (18 digit) yang tidak berawalan +62 / 628 / 0
+  if (!clean.startsWith("+") && !clean.startsWith("0") && !(clean.startsWith("62") && clean.length <= 15) && clean.length >= 16) {
+    return null;
+  }
+
+  if (clean.startsWith("+62")) {
+    clean = "0" + clean.slice(3);
+  } else if (clean.startsWith("62") && clean.length >= 9 && clean.length <= 15) {
+    clean = "0" + clean.slice(2);
+  } else if (clean.startsWith("8") && clean.length >= 9 && clean.length <= 13) {
+    clean = "0" + clean;
+  }
+
+  if (clean === "080000000000") return null;
+
+  if (/^08[0-9]{7,12}$/.test(clean)) {
+    return { number: clean, kind: "mobile" };
+  }
+  if (/^0[1-79][0-9]{5,11}$/.test(clean)) {
+    return { number: clean, kind: "telephone" };
+  }
+  return null;
+}
+
+/**
+ * Ekstrak seluruh nomor kontak valid dari sebuah sel teks (mendukung pemisah /, &, koma, titik-koma, pipa)
+ */
+export function extractContactNumbersFromText(raw) {
+  if (raw == null) return [];
+  const text = String(raw).trim();
+  if (!text || text === "-") return [];
+
+  const results = [];
+  const seen = new Set();
+  const segments = text.split(/[\/&,;|]+/);
+
+  for (const seg of segments) {
+    const trimmed = seg.trim();
+    if (!trimmed) continue;
+
+    // Coba normalisasi segmen utuh terlebih dahulu (menangani "(061) 456-7890" atau "+62 813-9988-7766")
+    const direct = normalizeSingleContactNumber(trimmed);
+    if (direct && !seen.has(direct.number)) {
+      seen.add(direct.number);
+      results.push(direct);
+      continue;
+    }
+
+    // Jika segmen tercampur teks lain (misal "HP: 081376411233 NIK: 1272070508640001"), cari pola nomor
+    const matches = trimmed.matchAll(/(?:\+?62|0)[\d\s.\-()]{5,18}\d|\b8[\d\s.\-]{7,14}\d/g);
+    for (const m of matches) {
+      const parsed = normalizeSingleContactNumber(m[0]);
+      if (parsed && !seen.has(parsed.number)) {
+        seen.add(parsed.number);
+        results.push(parsed);
+      }
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Memetakan input kontak (kolom HP, kolom Telepon, dan/atau kolom gabungan) menjadi 2 slot bersih:
+ * - mobile_phone (Nomor HP / WhatsApp)
+ * - telephone (Nomor Telepon rumah/kantor atau kontak kedua jika berbeda)
+ * - phone (kontak utama untuk kompatibilitas mundur: mobile_phone || telephone || "")
+ */
+export function parseLeadContacts({ rawMobile = null, rawTelephone = null, rawPhone = null } = {}) {
+  const fromMobileCol = extractContactNumbersFromText(rawMobile);
+  const fromTelCol = extractContactNumbersFromText(rawTelephone);
+  const fromGenericCol = extractContactNumbersFromText(rawPhone);
+
+  let mobile = "";
+  let telephone = "";
+
+  const allCandidates = [...fromMobileCol, ...fromTelCol, ...fromGenericCol];
+
+  // 1. Prioritaskan nomor seluler (08...) dari kolom HP, lalu kolom lain
+  const firstMobile =
+    fromMobileCol.find((c) => c.kind === "mobile") ||
+    allCandidates.find((c) => c.kind === "mobile");
+  if (firstMobile) {
+    mobile = firstMobile.number;
+  }
+
+  // 2. Prioritaskan nomor telepon rumah/kantor (kode area non-08) dari kolom Telepon, lalu kolom lain
+  const firstLandline =
+    fromTelCol.find((c) => c.kind === "telephone" && c.number !== mobile) ||
+    allCandidates.find((c) => c.kind === "telephone" && c.number !== mobile);
+  if (firstLandline) {
+    telephone = firstLandline.number;
+  }
+
+  // 3. Jika kolom Telepon diisi nomor kontak kedua yang berbeda (mis. nomor HP kedua keluarga), tetap simpan di telephone agar tidak hilang
+  if (!telephone) {
+    const secondary = [...fromTelCol, ...fromMobileCol, ...fromGenericCol].find(
+      (c) => c.number && c.number !== mobile
+    );
+    if (secondary) {
+      telephone = secondary.number;
+    }
+  }
+
+  // 4. Fallback toleran jika pengguna mengetik nomor pendek/khusus secara manual di salah satu field
+  if (!mobile && rawMobile != null && String(rawMobile).trim() !== "") {
+    const fallbackMob = parsePhone(rawMobile);
+    if (fallbackMob && fallbackMob !== "080000000000") {
+      if (/^0[1-79]/.test(fallbackMob) && !telephone) {
+        telephone = fallbackMob;
+      } else {
+        mobile = fallbackMob;
+      }
+    }
+  }
+  if (!telephone && rawTelephone != null && String(rawTelephone).trim() !== "") {
+    const fallbackTel = parsePhone(rawTelephone);
+    if (fallbackTel && fallbackTel !== "080000000000" && fallbackTel !== mobile) {
+      telephone = fallbackTel;
+    }
+  }
+  if (!mobile && !telephone && rawPhone != null && String(rawPhone).trim() !== "") {
+    const fallbackGeneric = parsePhone(rawPhone);
+    if (fallbackGeneric && fallbackGeneric !== "080000000000") {
+      if (/^0[1-79]/.test(fallbackGeneric)) {
+        telephone = fallbackGeneric;
+      } else {
+        mobile = fallbackGeneric;
+      }
+    }
+  }
+
+  if (mobile && telephone && mobile === telephone) {
+    telephone = "";
+  }
+
+  return {
+    mobile_phone: mobile,
+    telephone,
+    phone: mobile || telephone || ""
+  };
+}
+
+/**
+ * Helper kompatibilitas mundur (on-the-fly) untuk membaca kontak dari objek Lead di database
+ * tanpa perlu memutasi data produksi lama saat cold boot.
+ */
+export function resolveLeadContacts(lead) {
+  if (!lead || typeof lead !== "object") {
+    return { mobile_phone: "", telephone: "", phone: "" };
+  }
+  const hasExplicitSplit = lead.mobile_phone !== undefined || lead.telephone !== undefined;
+  if (hasExplicitSplit) {
+    let mob = String(lead.mobile_phone || "").trim();
+    let tel = String(lead.telephone || "").trim();
+    if (mob === "080000000000") mob = "";
+    if (tel === "080000000000") tel = "";
+    if (mob && tel && mob === tel) tel = "";
+    // Jika kedua field baru kosong tapi field legacy phone masih ada
+    if (!mob && !tel && lead.phone && lead.phone !== "080000000000") {
+      return parseLeadContacts({ rawPhone: lead.phone });
+    }
+    return {
+      mobile_phone: mob,
+      telephone: tel,
+      phone: mob || tel || (lead.phone && lead.phone !== "080000000000" ? String(lead.phone).trim() : "")
+    };
+  }
+  return parseLeadContacts({ rawPhone: lead.phone });
 }
 
 /**
@@ -561,6 +743,8 @@ export function detectHeaderIndices(headerRow = []) {
   const map = {
     name: -1,
     phone: -1,
+    mobile_phone: -1,
+    telephone: -1,
     city: -1,
     branch: -1,
     source: -1,
@@ -577,10 +761,37 @@ export function detectHeaderIndices(headerRow = []) {
     const c = String(col || "").trim().toLowerCase();
     if (!c) return;
 
+    const isMobileCol =
+      c.includes("hp") ||
+      c.includes("handphone") ||
+      c.includes("wa") ||
+      c.includes("whatsapp") ||
+      c.includes("seluler") ||
+      c.includes("mobile");
+    const isTelCol =
+      c.includes("telepon") ||
+      c.includes("telfon") ||
+      c.includes("telefon") ||
+      c.includes("telp") ||
+      c.includes("tlp") ||
+      c.includes("pstn") ||
+      c.includes("phone") ||
+      c.includes("kontak");
+
     if (map.name === -1 && (c === "nama" || c === "nama debitur" || c === "nama pegawai" || c === "nama nasabah" || c === "name")) {
       map.name = idx;
-    } else if (map.phone === -1 && (c.includes("hp") || c.includes("telepon") || c.includes("telp") || c.includes("handphone") || c.includes("phone") || c.includes("wa") || c.includes("kontak"))) {
-      map.phone = idx;
+    } else if (isMobileCol || isTelCol) {
+      if (map.phone === -1) map.phone = idx;
+      if (isMobileCol && !isTelCol) {
+        if (map.mobile_phone === -1) map.mobile_phone = idx;
+        else if (map.telephone === -1) map.telephone = idx;
+      } else if (isTelCol && !isMobileCol) {
+        if (map.telephone === -1) map.telephone = idx;
+        else if (map.mobile_phone === -1) map.mobile_phone = idx;
+      } else {
+        if (map.mobile_phone === -1) map.mobile_phone = idx;
+        else if (map.telephone === -1) map.telephone = idx;
+      }
     } else if (map.nopen === -1 && (c.includes("nopen") || c.includes("pension") || c.includes("notas") || c.includes("no pensiun") || c.includes("nomor pensiun"))) {
       map.nopen = idx;
     } else if (map.nip === -1 && (c.includes("nip") || c.includes("nik") || c.includes("nrp"))) {
@@ -794,25 +1005,35 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
         // Lewati baris ringkasan / angka di kolom nama
         if (/^\d+$/.test(name) && row.filter(Boolean).length <= 4) continue;
 
-        const rawPhone = colMap.phone !== -1 ? row[colMap.phone] : null;
-        const phone = parsePhone(rawPhone);
+        const rawMobile = colMap.mobile_phone !== -1 ? row[colMap.mobile_phone] : null;
+        const rawTelephone = colMap.telephone !== -1 ? row[colMap.telephone] : null;
+        const rawGenericPhone =
+          colMap.phone !== -1 && colMap.phone !== colMap.mobile_phone && colMap.phone !== colMap.telephone
+            ? row[colMap.phone]
+            : null;
+        const { mobile_phone: mobilePhone, telephone, phone } = parseLeadContacts({
+          rawMobile,
+          rawTelephone,
+          rawPhone: rawGenericPhone
+        });
 
         const rawNopen = colMap.nopen !== -1 ? row[colMap.nopen] : null;
         const rawNip = colMap.nip !== -1 ? row[colMap.nip] : null;
         const nopen = sanitizeCellValue(rawNopen);
         const nip = sanitizeCellValue(rawNip) || nopen;
 
-        // Wajib memiliki nama dan salah satu identitas kontak (telepon, NOPEN, atau NIP)
+        // Wajib memiliki nama dan salah satu identitas kontak (telepon/HP, NOPEN, atau NIP)
         if (!phone && !nopen && !nip) {
           errors.push(`[${sheetDef.name}] Baris ${i + 1}: Nama ${name} tidak memiliki nomor telepon atau NOPEN/NIP.`);
           continue;
         }
 
         // Deduplikasi intra-file antar sheet (abaikan telepon kosong)
-        if (phone && batchPhones.has(phone)) continue;
+        if ((mobilePhone && batchPhones.has(mobilePhone)) || (telephone && batchPhones.has(telephone))) continue;
         if (nopen && batchNopens.has(nopen)) continue;
 
-        if (phone) batchPhones.add(phone);
+        if (mobilePhone) batchPhones.add(mobilePhone);
+        if (telephone) batchPhones.add(telephone);
         if (nopen) batchNopens.add(nopen);
 
         const salary = parseSalary(colMap.salary !== -1 ? row[colMap.salary] : null, 4500000);
@@ -822,8 +1043,9 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
           nip
         );
 
-        const city = sanitizeCellValue(colMap.city !== -1 ? row[colMap.city] : "") || "Kota Bandung";
+        const rawCityVal = sanitizeCellValue(colMap.city !== -1 ? row[colMap.city] : "");
         const branchHint = sanitizeCellValue(colMap.branch !== -1 ? row[colMap.branch] : "");
+        const city = inferCityFromLeadContext(rawCityVal, branchHint, sheetDef.name);
         const rawSource = colMap.source !== -1 ? row[colMap.source] : "";
         const source = sanitizeCellValue(rawSource) || sheetDef.name;
         const salesManagerHint = sanitizeCellValue(colMap.sales_manager !== -1 ? row[colMap.sales_manager] : "");
@@ -834,6 +1056,8 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
           sheet: sheetDef.name,
           name,
           phone: phone || "",
+          mobile_phone: mobilePhone || "",
+          telephone: telephone || "",
           city,
           branch_hint: branchHint,
           source,
@@ -875,8 +1099,17 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
       const name = sanitizeCellValue(rawName);
       if (!name) continue;
 
-      const rawPhone = colMap.phone !== -1 ? row[colMap.phone] : null;
-      const phone = parsePhone(rawPhone);
+      const rawMobile = colMap.mobile_phone !== -1 ? row[colMap.mobile_phone] : null;
+      const rawTelephone = colMap.telephone !== -1 ? row[colMap.telephone] : null;
+      const rawGenericPhone =
+        colMap.phone !== -1 && colMap.phone !== colMap.mobile_phone && colMap.phone !== colMap.telephone
+          ? row[colMap.phone]
+          : null;
+      const { mobile_phone: mobilePhone, telephone, phone } = parseLeadContacts({
+        rawMobile,
+        rawTelephone,
+        rawPhone: rawGenericPhone
+      });
 
       const rawNopen = colMap.nopen !== -1 ? row[colMap.nopen] : null;
       const rawNip = colMap.nip !== -1 ? row[colMap.nip] : null;
@@ -888,10 +1121,11 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
         continue;
       }
 
-      if (phone && batchPhones.has(phone)) continue;
+      if ((mobilePhone && batchPhones.has(mobilePhone)) || (telephone && batchPhones.has(telephone))) continue;
       if (nopen && batchNopens.has(nopen)) continue;
 
-      if (phone) batchPhones.add(phone);
+      if (mobilePhone) batchPhones.add(mobilePhone);
+      if (telephone) batchPhones.add(telephone);
       if (nopen) batchNopens.add(nopen);
 
       const salary = parseSalary(colMap.salary !== -1 ? row[colMap.salary] : null, 4500000);
@@ -901,8 +1135,9 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
         nip
       );
 
-      const city = sanitizeCellValue(colMap.city !== -1 ? row[colMap.city] : "") || "Kota Bandung";
+      const rawCityVal = sanitizeCellValue(colMap.city !== -1 ? row[colMap.city] : "");
       const branchHint = sanitizeCellValue(colMap.branch !== -1 ? row[colMap.branch] : "");
+      const city = inferCityFromLeadContext(rawCityVal, branchHint, "");
       const source = sanitizeCellValue(colMap.source !== -1 ? row[colMap.source] : "") || "Impor Database";
       const salesManagerHint = sanitizeCellValue(colMap.sales_manager !== -1 ? row[colMap.sales_manager] : "");
       const marketingHint = sanitizeCellValue(colMap.marketing !== -1 ? row[colMap.marketing] : "");
@@ -912,6 +1147,8 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
         sheet: "CSV",
         name,
         phone: phone || "",
+        mobile_phone: mobilePhone || "",
+        telephone: telephone || "",
         city,
         branch_hint: branchHint,
         source,

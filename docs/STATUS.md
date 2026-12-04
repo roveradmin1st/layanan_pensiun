@@ -400,4 +400,37 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
   - Suite backend lengkap (`109/109` tes termasuk `tests/mestika-calculator-multi-role.test.mjs`): **LULUS 100%** (mencakup Golden Vector Damennaria Purba & AMIR, transisi `65 thn 11 bln` vs `66 thn 0 bln`, alur Notice Usia `>= 69 thn` hingga `approve`, serta uji paritas E2E 5 role pada mode `NODE_ENV=production` di atas simulasi DB produksi lama dan pasca-perubahan parameter Super Admin).
   - Suite keamanan & RBAC terintegrasi (`backend/tests/security-and-api.test.mjs` pada sandbox sementara): **LULUS 100%** (5/5 tahap).
   - Build produksi `frontend/` (`vite build`, 2601 modul) dan `landing/` (`vite build`, 1584 modul): **LULUS 100%**.
-- **GitHub Actions CI & VPS Produksi:** Belum dilakukan `git commit`, `git push`, maupun deployment ke VPS (menunggu uji simulasi CEO terlebih dahulu dan instruksi eksplisit pemilik sesuai SOP).
+- **GitHub Actions CI & VPS Produksi:** Commit `20bbadda233a3e0485a0436bf86796ac00964c37` telah lulus GitHub Actions `validate.yml` Run #44 (`https://github.com/roveradmin1st/layanan_pensiun/actions/runs/45980368219`).
+
+---
+
+## 13. Kepemilikan Langsung Sales Manager (Two-Track) & Backup Unggah Dokumen Tim (3 Desember 2026 — Commit `0f68587`)
+
+**Branch Tugas:** `fix/sm-direct-application-upload-20261203` (`0f6858720c3021b1bb70b40f76f63601084021f6`, berpijak langsung di atas `20bbadda233a3e0485a0436bf86796ac00964c37`):
+- Mendukung 2 jalur pengajuan berkas & klaim pada peran Sales Manager: **Jalur 1 (Milik Langsung SM / `owner_type: "sales_manager"`)** bagi SM yang memproses nasabah sendiri tanpa marketing (termasuk penyelamatan otomatis pengajuan produksi lama dengan `marketing_id === sm.id`), serta **Jalur 2 (Backup Tim / `owner_type: "marketing"`)** di mana SM dapat membantu mengunggah & mengirim berkas anggota timnya tanpa mengambil alih kepemilikan data maupun klaim Marketing.
+- Rangkaian pengujian `tests/sm-direct-and-team-upload.test.mjs` lulus penuh (`113/113` tes backend) dan telah terdorong ke `origin`.
+
+---
+
+## 14. Pemilihan Database per Kota & Domisili, Kontak Ganda Nasabah, serta Pusat Tarik & Distribusi Otomatis Produktif (4–5 Desember 2026 — Branch `feat/leads-city-contacts-autodist-20261204`)
+
+**Basis Kode:** Dibangun bersih di atas commit `0f6858720c3021b1bb70b40f76f63601084021f6` (`origin/fix/sm-direct-application-upload-20261203`) sehingga seluruh perbaikan Wave 1–3, Bank Mestika (`20bbadd`), dan SM Two-Track Upload (`0f68587`) tetap terbawa 100%.
+
+### A. Lingkup Perubahan Aplikasi (`backend/` & `frontend/`)
+1. **Pemilihan Database Berdasarkan Kota & Deteksi Kota Domisili Marketing (`branches.js`, `server.js`, `Leads.jsx`, `CityDatabaseModal.jsx`, `Users.jsx`):**
+   - Menambahkan peta kota/kabupaten kanonikal per cabang (`BRANCH_CITIES`), normalisasi pencocokan kota (`doCitiesMatch`), serta perbaikan bug *fallback* statis `"Kota Bandung"` pada impor/input menjadi inferensi cerdas `inferCityFromLeadContext()` (dan pembersihan non-destruktif artefak `"Kota Bandung"` pada cabang non-Bandung).
+   - Menambahkan atribut opsional `domicile_city` pada profil `user` (dapat diatur via `PATCH /api/auth/domicile` oleh Marketing maupun melalui pengelolaan Pengguna oleh Admin/SM, tervalidasi di dalam cakupan cabang).
+   - Menambahkan dropdown **Filter Kota** pada tabel Database Leads untuk seluruh 5 role, serta modal **Pilih Database Kota** (`POST /api/leads/claim-by-city`) bagi Marketing untuk mengambil mandiri database dari Pool Cabang / Antrean SM pembina sesuai kota domisili (kuota maks `5 data/hari WIB`, *anti-hoarding guard* `<= 15` data baru, patuh batas cabang, isolasi Multi-SM, dan `bsi_only`), sekaligus menyimpan otomatis kota domisili Marketing untuk sebaran otomatis berikutnya.
+2. **Kontak Nasabah 2 Tampilan Kondisional — Nomor HP & Telepon (`lead-import-parser.js`, `public-leads.js`, `LeadContactDisplay.jsx`, `LeadFormDialog.jsx`, `LeadDetailSheet.jsx`):**
+   - Mendukung penyimpanan terpisah `mobile_phone` (No. HP/WA seluler `08...`) dan `telephone` (Telepon rumah/kantor kode area `021/061/0622...` atau kontak kedua), sambil menjaga `phone` utama tetap sinkron dan mengklasifikasikan data produksi lama secara *on-the-fly* (`resolveLeadContacts`) tanpa mutasi SQLite saat *cold boot* produksi.
+   - Parser impor `.xlsx`/`.csv` mendeteksi 2 kolom kontak terpisah (`Nomor HP` & `Telepon`) maupun 1 kolom gabungan (`0622-21456 / 081376504596`).
+   - Antarmuka menampilkan kedua nomor bila keduanya diinput, atau **hanya salah satu saja** (tanpa baris/label kosong) apabila salah satu tidak diinput.
+3. **Pusat Tarik Data (`Recall`) & Distribusi Otomatis Leads Berbasis Produktivitas (`lead-distribution-engine.js`, `server.js`, `AutoDistributeModal.jsx`):**
+   - Khusus `super_admin` dan `admin_ops` melalui tombol utama **Distribusi Otomatis Leads** di halaman Database Leads (wajib melewati tahap **Simulasi Pratinjau / `dry_run: true`** sebelum eksekusi transaksi atomik):
+     - **Tarik Data ke Pool (`POST /api/leads/recall`):** Mengumpulkan leads mengendap (`baru` atau opsional `follow_up` macet `>= N` hari) menjadi satu di Pool Terpusat. Dilengkapi **Hard Lock 100%** yang melindungi mutlak seluruh leads berstatus `proses`/`berhasil` atau yang memiliki Pengajuan Berkas (`applications`, termasuk *Direct SM*), Simulasi `approved`, maupun Klaim (`claims`).
+     - **Distribusi Otomatis Produktif (`POST /api/leads/auto-distribute` & upgrade `POST /api/imports`):** Menilai skor produktivitas objektif (`Top Performer`, `Produktif`, `Belum Dapat Data`, vs `Kurang Produktif` berbasis endapan `stalled_untouched_baru >= 2 hari`), melewati akun kurang produktif, memprioritaskan kecocokan `lead.city` ↔ `user.domicile_city` di dalam cabang & `bank_scope` yang sah, serta menyediakan mode penugasan terarah ke Tim SM / Marketing produktif pilihan.
+
+### B. Bukti Verifikasi Lokal Pra-Push (5 Desember 2026)
+- **Full Backend Regression & E2E Suite (`npm --prefix backend test`, termasuk `tests/leads-city-contacts-autodist.test.mjs`):** **115/115 pengujian LULUS 100%** (`0` gagal).
+- **Suite Keamanan HTTP, RBAC & Integritas Operasional (`backend/tests/security-and-api.test.mjs` pada sandbox terisolasi):** **LULUS 100%** (5/5 tahap).
+- **Build Produksi:** `frontend/` (`2604` modul) dan `landing/` (`1584` modul) **LULUS 100%** tanpa error.

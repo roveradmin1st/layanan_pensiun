@@ -21,6 +21,7 @@ function UserDialog({ open, onOpenChange, editing, onSaved, me, allUsers = [] })
         ? {
             ...editing,
             password: "",
+            domicile_city: editing.domicile_city || "",
             bank_scope: editing.bank_scope || "all_bank",
             manager_id: editing.manager_id || null
           }
@@ -29,6 +30,7 @@ function UserDialog({ open, onOpenChange, editing, onSaved, me, allUsers = [] })
             email: "",
             role: "marketing",
             branch: me?.branch || "",
+            domicile_city: "",
             bank_scope: me?.bank_scope === "bsi_only" ? "bsi_only" : "all_bank",
             manager_id: null,
             phone: "",
@@ -59,6 +61,7 @@ function UserDialog({ open, onOpenChange, editing, onSaved, me, allUsers = [] })
           name: v.name,
           role: v.role,
           branch: v.branch,
+          domicile_city: v.domicile_city || "",
           bank_scope: v.bank_scope || "all_bank",
           manager_id: v.role === "marketing" ? (v.manager_id || null) : null,
           phone: v.phone,
@@ -69,6 +72,7 @@ function UserDialog({ open, onOpenChange, editing, onSaved, me, allUsers = [] })
       } else {
         await api.post("/users", {
           ...v,
+          domicile_city: v.domicile_city || "",
           bank_scope: v.bank_scope || "all_bank",
           manager_id: v.role === "marketing" ? (v.manager_id || null) : null
         });
@@ -119,6 +123,22 @@ function UserDialog({ open, onOpenChange, editing, onSaved, me, allUsers = [] })
             </div>
             {field("phone", "Telepon")}
           </div>
+
+          {(v.role === "marketing" || v.role === "sales_manager") && (
+            <div className="space-y-1.5">
+              <Label htmlFor="u-domicile_city">Kota / Daerah Domisili Kerja (Opsional)</Label>
+              <Input
+                id="u-domicile_city"
+                placeholder="Contoh: Simalungun / Tebing Tinggi / Binjai"
+                value={v.domicile_city || ""}
+                onChange={(e) => setV({ ...v, domicile_city: e.target.value })}
+                data-testid="user-form-domicile_city"
+              />
+              <p className="text-[11px] text-slate-500">
+                Dipakai sistem untuk mencocokkan sebaran database otomatis sesuai kota domisili di dalam cabang.
+              </p>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="u-bank-scope">Cakupan Mitra Bank (Bank Scope)</Label>
@@ -251,7 +271,14 @@ export default function UsersPage() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>{u.branch || "-"}</TableCell>
+                  <TableCell>
+                    <span>{u.branch || "-"}</span>
+                    {u.domicile_city && (
+                      <span className="block text-[11px] text-[#078D67] font-medium">
+                        Domisili: {u.domicile_city}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     {u.bank_scope === "bsi_only" ? (
                       <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-[#078D67]" data-testid={`user-scope-${u.id}`}>
@@ -305,6 +332,7 @@ export default function UsersPage() {
               }
               meta={[
                 u.branch || "PUSAT",
+                u.domicile_city ? `Domisili: ${u.domicile_city}` : null,
                 u.bank_scope === "bsi_only" ? "Khusus BSI" : "Semua Bank",
                 u.role === "marketing" && u.manager_name ? `SM: ${u.manager_name}` : null,
                 u.role === "sales_manager" && u.team_count !== undefined ? `${u.team_count} Marketing` : null,
