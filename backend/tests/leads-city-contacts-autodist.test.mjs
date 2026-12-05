@@ -546,6 +546,70 @@ db.close();`
     assert.equal(searchImpSim.data.items[0].assigned_to, "mkt-starter");
     assert.equal(searchImpSim.data.items[0].mobile_phone, "081366660002");
     assert.equal(searchImpSim.data.items[0].telephone, "");
+
+    // --- E. UJI EDGE CASE KELURAHAN LOKAL SUMUT (Pagar Batu, Ujung Padang) DI POOL CABANG SENDIRI ---
+    const tebingToken = await login("mkt-tebing");
+    const leadPagarBatu = await call(
+      "POST",
+      "/api/leads",
+      {
+        name: "NASABAH KELURAHAN PAGAR BATU",
+        mobile_phone: "081366660091",
+        city: "Pagar Batu",
+        branch: "PEMATANGSIANTAR",
+        pension_salary: 4500000
+      },
+      opsToken
+    );
+    assert.equal(leadPagarBatu.status, 200);
+
+    const leadUjungPadang = await call(
+      "POST",
+      "/api/leads",
+      {
+        name: "NASABAH KECAMATAN UJUNG PADANG",
+        mobile_phone: "081366660092",
+        city: "Ujung Padang",
+        branch: "PEMATANGSIANTAR",
+        pension_salary: 4600000
+      },
+      opsToken
+    );
+    assert.equal(leadUjungPadang.status, 200);
+
+    // Klaim "Pagar Batu" & "Ujung Padang" (mengandung kata "Batu"->MALANG & "Padang"->PADANG)
+    // WAJIB berhasil (HTTP 200) karena nyata berada di Pool Cabang PEMATANGSIANTAR!
+    const claimPagarBatu = await call(
+      "POST",
+      "/api/leads/claim-by-city",
+      { city: "Pagar Batu", count: 1 },
+      tebingToken
+    );
+    assert.equal(claimPagarBatu.status, 200, claimPagarBatu.data?.detail);
+    assert.equal(claimPagarBatu.data.allocated_count, 1);
+    assert.equal(claimPagarBatu.data.leads[0].id, leadPagarBatu.data.id);
+    // Pastikan domicile_city resmi mkt-tebing ("Tebing Tinggi") tidak tertimpa nilai alias cabang lain
+    assert.equal(claimPagarBatu.data.domicile_city, "Tebing Tinggi");
+
+    const claimUjungPadang = await call(
+      "POST",
+      "/api/leads/claim-by-city",
+      { city: "Ujung Padang", count: 1 },
+      tebingToken
+    );
+    assert.equal(claimUjungPadang.status, 200, claimUjungPadang.data?.detail);
+    assert.equal(claimUjungPadang.data.allocated_count, 1);
+    assert.equal(claimUjungPadang.data.leads[0].id, leadUjungPadang.data.id);
+    assert.equal(claimUjungPadang.data.domicile_city, "Tebing Tinggi");
+
+    // Klaim lintas cabang ("Medan") dari Marketing PEMATANGSIANTAR tetap WAJIB ditolak HTTP 400!
+    const claimCrossBranch = await call(
+      "POST",
+      "/api/leads/claim-by-city",
+      { city: "Medan", count: 1 },
+      tebingToken
+    );
+    assert.equal(claimCrossBranch.status, 400);
   } finally {
     if (running) await running.stop();
     fixture.cleanup();

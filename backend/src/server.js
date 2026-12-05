@@ -3256,9 +3256,18 @@ app.post("/api/leads/claim-by-city", requireAuth, requireRoles("marketing"), (re
 
   const rawCity = typeof body.city === "string" ? body.city.trim() : "";
   const saveAsDomicile = body.save_as_domicile !== false;
-  if (rawCity && rawCity !== "__all" && rawCity !== "__empty") {
-    const domCheck = validateDomicileCityForBranch(rawCity, userBranch, false);
-    if (!domCheck.ok) {
+  const isSpecificCity = Boolean(rawCity && rawCity !== "__all" && rawCity !== "__empty");
+  const domCheck = isSpecificCity
+    ? validateDomicileCityForBranch(rawCity, userBranch, false)
+    : { ok: true, value: "" };
+
+  if (isSpecificCity && !domCheck.ok) {
+    // Izinkan klaim nama kelurahan/kecamatan lokal yang nyata berada di Pool cabang Marketing sendiri
+    // (mis. "Pagar Batu", "Ujung Padang", "Banjar" di Cabang PEMATANGSIANTAR) meski memuat kata alias cabang lain.
+    const hasMatchingOwnBranchPool = (store.leads || []).some(
+      (l) => isEligiblePoolLeadForMarketing(store, actor, l) && doCitiesMatch(l.city, rawCity, l.branch)
+    );
+    if (!hasMatchingOwnBranchPool) {
       return res.status(400).json({ detail: domCheck.error });
     }
   }
@@ -3296,8 +3305,8 @@ app.post("/api/leads/claim-by-city", requireAuth, requireRoles("marketing"), (re
       return { ok: false, status: 400, error: "Kuota harian (5 data) telah habis." };
     }
 
-    if (saveAsDomicile && rawCity && rawCity !== "__all" && rawCity !== "__empty") {
-      freshUser.domicile_city = formatCanonicalCity(rawCity, userBranch) || sanitizeCellValue(rawCity);
+    if (saveAsDomicile && isSpecificCity && domCheck.ok) {
+      freshUser.domicile_city = domCheck.value || formatCanonicalCity(rawCity, userBranch) || sanitizeCellValue(rawCity);
     }
 
     const matchCityFilter = (l) => {

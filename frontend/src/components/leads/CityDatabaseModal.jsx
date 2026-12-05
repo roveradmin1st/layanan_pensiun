@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MapPin, CheckCircle2, Loader2, Sparkles, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg } from "../../lib/api";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
 import { CtaButton } from "../common";
@@ -24,7 +24,7 @@ export default function CityDatabaseModal({
   const [savingDomicile, setSavingDomicile] = useState(false);
   const [claiming, setClaiming] = useState(false);
 
-  const poolCities = poolSummary?.cities || [];
+  const poolCities = useMemo(() => poolSummary?.cities || [], [poolSummary]);
   const remainingToday = Number(poolSummary?.remaining_today ?? 5);
   const totalAvailable = Number(poolSummary?.total_available ?? 0);
   const untouchedCount = Number(poolSummary?.untouched_leads_count ?? 0);
@@ -44,7 +44,7 @@ export default function CityDatabaseModal({
       setSelectedCity("__all");
     }
     setCount(Math.max(1, Math.min(5, remainingToday || 5)));
-  }, [open, poolSummary, user, poolCities, remainingToday]);
+  }, [open, poolSummary?.domicile_city, user?.domicile_city, poolCities, remainingToday]);
 
   const handleSaveDomicile = async () => {
     setSavingDomicile(true);
@@ -65,8 +65,8 @@ export default function CityDatabaseModal({
   };
 
   const handleClaim = async (e) => {
-    e.preventDefault();
-    if (!canClaim) return;
+    if (e) e.preventDefault();
+    if (!canClaim || claiming) return;
     setClaiming(true);
     try {
       const { data } = await api.post("/leads/claim-by-city", {
@@ -88,29 +88,36 @@ export default function CityDatabaseModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl bg-white p-6" data-testid="city-database-modal">
-        <DialogHeader>
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#351080]/10 text-[#351080]">
-              <MapPin className="h-5 w-5" />
+      <DialogContent
+        className="flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-xl flex-col gap-0 overflow-hidden bg-white p-0 sm:w-full"
+        data-testid="city-database-modal"
+      >
+        {/* Header Sticky */}
+        <div className="shrink-0 border-b border-slate-100 px-4 pt-4 pb-3 sm:px-6">
+          <DialogHeader>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#351080]/10 text-[#351080]">
+                <MapPin className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <DialogTitle className="font-display text-base font-bold text-slate-900">
+                  Pilih Database Kota &amp; Domisili
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  Cabang <b>{user?.branch || "-"}</b> • pilih daerah sesuai domisili lapangan Anda.
+                </DialogDescription>
+              </div>
             </div>
-            <div>
-              <DialogTitle className="font-display text-base font-bold text-slate-900">
-                Pilih Database Berdasarkan Kota &amp; Domisili
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">
-                Pilih database sesuai daerah domisili Anda di Cabang <b>{user?.branch || "-"}</b> agar kunjungan lapangan &amp; sebaran otomatis tepat sasaran.
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
+          </DialogHeader>
+        </div>
 
-        <div className="space-y-5 pt-1">
+        {/* Body Scrollable */}
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3.5 space-y-4 sm:px-6">
           {/* Bagian 1: Pengaturan Kota Domisili Marketing */}
           <div className="rounded-xl border border-purple-100 bg-purple-50/50 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <Label htmlFor="mkt-domicile-select" className="text-xs font-bold text-[#351080] flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 Daerah / Kota Domisili Utama Anda
               </Label>
               {currentDomicile && (
@@ -124,7 +131,7 @@ export default function CityDatabaseModal({
                 id="mkt-domicile-select"
                 value={domicileInput}
                 onChange={(e) => setDomicileInput(e.target.value)}
-                className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800"
+                className="h-9 w-full max-w-full flex-1 truncate rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800"
                 data-testid="marketing-domicile-select"
               >
                 <option value="">— Semua Kota di Cabang {user?.branch || ""} —</option>
@@ -138,7 +145,7 @@ export default function CityDatabaseModal({
                 variant="outline"
                 disabled={savingDomicile || domicileInput === currentDomicile}
                 onClick={handleSaveDomicile}
-                className="h-9 border-[#351080]/30 text-[#351080] hover:bg-[#351080]/5 text-xs font-bold"
+                className="h-9 shrink-0 border-[#351080]/30 text-[#351080] hover:bg-[#351080]/5 text-xs font-bold"
                 data-testid="save-domicile-btn"
               >
                 {savingDomicile ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
@@ -168,9 +175,9 @@ export default function CityDatabaseModal({
               )}
             </div>
           ) : (
-            <form onSubmit={handleClaim} className="space-y-4">
+            <form id="city-claim-form" onSubmit={handleClaim} className="space-y-4">
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                   <Label className="text-xs font-bold text-slate-800">
                     Pilih Kota Database Tersedia ({totalAvailable} Stok Cabang)
                   </Label>
@@ -178,7 +185,7 @@ export default function CityDatabaseModal({
                     Sisa Kuota Hari Ini: {remainingToday} Data
                   </span>
                 </div>
-                <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2" data-testid="pool-cities-grid">
+                <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2" data-testid="pool-cities-grid">
                   {poolCities.map((item) => {
                     const active = selectedCity === item.value;
                     const isDom = currentDomicile && item.city.toLowerCase() === currentDomicile.toLowerCase();
@@ -188,16 +195,14 @@ export default function CityDatabaseModal({
                         type="button"
                         onClick={() => setSelectedCity(item.value)}
                         data-testid={`pool-city-option-${item.value}`}
-                        className={`flex items-center justify-between rounded-xl border p-2.5 text-left text-xs transition ${
+                        className={`flex min-w-0 items-center justify-between rounded-xl border p-2.5 text-left text-xs transition ${
                           active
                             ? "border-[#351080] bg-[#351080]/5 ring-1 ring-[#351080]"
                             : "border-slate-200 bg-white hover:bg-slate-50"
                         }`}
                       >
                         <div className="min-w-0 pr-2">
-                          <p className="truncate font-bold text-slate-900">
-                            {item.city}
-                          </p>
+                          <p className="truncate font-bold text-slate-900">{item.city}</p>
                           {isDom && (
                             <span className="text-[10px] font-semibold text-[#078D67]">★ Sesuai Domisili</span>
                           )}
@@ -212,14 +217,14 @@ export default function CityDatabaseModal({
                     type="button"
                     onClick={() => setSelectedCity("__all")}
                     data-testid="pool-city-option-all"
-                    className={`flex items-center justify-between rounded-xl border p-2.5 text-left text-xs transition ${
+                    className={`flex min-w-0 items-center justify-between rounded-xl border p-2.5 text-left text-xs transition ${
                       selectedCity === "__all"
                         ? "border-[#351080] bg-[#351080]/5 ring-1 ring-[#351080]"
                         : "border-slate-200 bg-slate-50/70 hover:bg-slate-100"
                     }`}
                   >
-                    <span className="font-semibold text-slate-700">Semua Kota Cabang</span>
-                    <span className="rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-slate-700">
+                    <span className="truncate font-semibold text-slate-700">Semua Kota Cabang</span>
+                    <span className="shrink-0 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-slate-700">
                       {totalAvailable} Data
                     </span>
                   </button>
@@ -247,12 +252,12 @@ export default function CityDatabaseModal({
                     ))}
                   </div>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <Label className="text-xs font-semibold text-slate-700">Segmen Usia</Label>
                   <select
                     value={segment}
                     onChange={(e) => setSegment(e.target.value)}
-                    className="mt-1.5 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800"
+                    className="mt-1.5 h-9 w-full max-w-full truncate rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800"
                     data-testid="city-claim-segment"
                   >
                     <option value="all">Semua (Prapensiun &amp; Pensiun)</option>
@@ -261,18 +266,29 @@ export default function CityDatabaseModal({
                   </select>
                 </div>
               </div>
-
-              <DialogFooter className="pt-2">
-                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  Tutup
-                </Button>
-                <CtaButton type="submit" disabled={claiming} data-testid="submit-city-claim-btn">
-                  {claiming ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <MapPin className="mr-2 h-4 w-4" />}
-                  Ambil {count} Data Sekarang
-                </CtaButton>
-              </DialogFooter>
             </form>
           )}
+        </div>
+
+        {/* Footer Sticky */}
+        <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full sm:w-auto">
+              Tutup
+            </Button>
+            {canClaim && (
+              <CtaButton
+                type="submit"
+                form="city-claim-form"
+                disabled={claiming}
+                className="w-full sm:w-auto"
+                data-testid="submit-city-claim-btn"
+              >
+                {claiming ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <MapPin className="mr-2 h-4 w-4" />}
+                Ambil {count} Data Sekarang
+              </CtaButton>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

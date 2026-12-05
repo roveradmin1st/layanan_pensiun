@@ -434,3 +434,20 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
 - **Full Backend Regression & E2E Suite (`npm --prefix backend test`, termasuk `tests/leads-city-contacts-autodist.test.mjs`):** **115/115 pengujian LULUS 100%** (`0` gagal).
 - **Suite Keamanan HTTP, RBAC & Integritas Operasional (`backend/tests/security-and-api.test.mjs` pada sandbox terisolasi):** **LULUS 100%** (5/5 tahap).
 - **Build Produksi:** `frontend/` (`2604` modul) dan `landing/` (`1584` modul) **LULUS 100%** tanpa error.
+- **GitHub Actions CI (`validate.yml`):** Run **#47 LULUS (`completed / success`)** — `https://github.com/roveradmin1st/layanan_pensiun/actions/runs/47383282701` (`4fd8ba67b2cdfe7bc8185a47abb72077158f69db`).
+
+---
+
+## 15. Perbaikan UX Mobile iPhone & Alur 1-Klik `AutoDistributeModal` + Edge Case Kelurahan Pool Cabang (5 Desember 2026 — Branch `fix/autodist-mobile-ux-20261205`)
+
+**Basis Kode:** Dibangun bersih di atas commit produksi `4fd8ba67b2cdfe7bc8185a47abb72077158f69db` (`origin/feat/leads-city-contacts-autodist-20261204`). Tidak mengubah skrip `ops/` root-owned maupun kontrak database `lp-production-20261109-v1`.
+
+### A. Lingkup Perbaikan
+1. **Anti-Overflow Dialog di iOS Safari (`frontend/src/components/ui/dialog.jsx`):** Menambahkan `grid-cols-1 overflow-x-hidden [&>*]:min-w-0` pada `DialogPrimitive.Content` (serta `z-10` pada tombol tutup) agar `<select>` / konten panjang tidak pernah melebarkan modal keluar batas layar HP.
+2. **Rombak Tata Letak 3-Lapis & Auto-Preview 1-Klik (`frontend/src/components/leads/AutoDistributeModal.jsx`):**
+   - Header tetap (*sticky*) dengan *segmented tab switcher* netral (`bg-slate-100` / tab aktif `bg-white`, bebas warna CTA oranye agar tidak dikira tombol eksekusi).
+   - Body *scrollable* dengan 3 kartu ringkasan responsif dan `<select>` bertipe `w-full max-w-full truncate` berlabel ringkas.
+   - Footer *sticky* selalu terlihat di layar HP tanpa perlu *scroll*, dilengkapi **Live Auto-Preview (`dry_run: true`, *debounce* `200ms` dengan *stale-request guard*)**, bar status jumlah data siap ditarik/disebar, tombol eksekusi 1-klik berlabel dinamis (`Tarik {N} Data ke Pool Sekarang` / `Sebarkan {N} Data Sekarang`), dan tombol sekunder `Hitung Ulang`.
+3. **Stabilitas & Layout Sticky `CityDatabaseModal.jsx` (`frontend/src/components/leads/CityDatabaseModal.jsx`):** Membungkus `poolCities` dengan `useMemo` agar pilihan kota tidak ter-reset saat *re-render*, serta menerapkan layout `max-h-[90dvh] overflow-x-hidden` dengan footer *sticky*.
+4. **Edge Case Klaim Kelurahan Lokal Pool Cabang Sendiri (`backend/src/server.js`):** Pada `POST /api/leads/claim-by-city`, jika nama daerah/kelurahan (seperti `Pagar Batu`, `Ujung Padang`, `Banjar`) nyata berada pada Pool cabang Marketing sendiri, klaim tetap diizinkan (`HTTP 200`) tanpa menimpa `domicile_city` dengan kata alias cabang lain; klaim lintas cabang tetap ditolak `HTTP 400`.
+5. **Pengujian Regresi & Mobile Viewport (`backend/tests/leads-city-contacts-autodist.test.mjs`, `ops/browser-smoke.mjs`):** Menambahkan uji regresi klaim kelurahan lokal `Pagar Batu` & `Ujung Padang` vs penolakan lintas cabang `Medan`, serta uji Playwright *mobile viewport* iPhone `390×844` (verifikasi `0` *horizontal overflow*, *auto-preview* aktif otomatis, tombol eksekusi *sticky* terlihat di viewport, dan eksekusi 1-klik sukses `HTTP 200`).

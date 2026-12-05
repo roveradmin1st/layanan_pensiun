@@ -28,7 +28,7 @@ const user=(id,name,role,branch,bank_scope='all_bank')=>({id,name,email:id+'@exa
 state.users=[{...user('fixture-super','Operator Uji Sintetis','super_admin','BANDUNG'),email:'operator@example.test',must_change_password:true},user('fixture-sm','SM Uji Siantar','sales_manager','PEMATNGSIANTAR'),user('fixture-bsi','Admin Uji BSI','admin_branch','BSI SIANTAR 2','bsi_only'),user('fixture-marketing','Marketing Uji Siantar','marketing','PEMATANGSIANTAR','bsi_only')];
 state.applications=[{...state.applications[0],id:'fixture-app',app_no:'APP-UJI',lead_name:'Nasabah Sintetis',stage:'upload_dokumen',rejected:false,history:[],stage_data:{},pending:{party:'admin_ops',type:'pemeriksaan'},checklist:DOC_TEMPLATE.map(d=>({...d,status:null,versions:0,filename:null}))}];
 state.claims=[{...state.claims[0],id:'fixture-claim',claim_no:'KLAIM-UJI',lead_name:'Nasabah Sintetis',amount:250000,status:'SUBMITTED',paid_at:null,paid_by:null,history:[]}];
-state.leads=[];state.lead_requests=[];state.imports=[];state.parameter_proposals=[];state.audit_logs=[];state.simulations=[];
+state.leads=[{id:'fixture-pool-siantar-1',name:'Nasabah Pool Siantar',phone:'081260001111',mobile_phone:'081260001111',telephone:'',nopen:'13001111',nip:'13001111',birth_date:'1964-04-10',age:62,pension_salary:4500000,city:'Pematangsiantar',branch:'PEMATANGSIANTAR',source:'Uji Sintetis',status:'baru',follow_up_date:'2026-12-05',assigned_to:null,assigned_name:null,sales_manager_id:null,sales_manager_name:null,notes:'',activities:[],documents:[],created_at:new Date().toISOString(),updated_at:new Date().toISOString()}];state.lead_requests=[];state.imports=[];state.parameter_proposals=[];state.audit_logs=[];state.simulations=[];
 saveStore();db.close();`, 'development', temporary);
   assert.equal(setup.status, 0, setup.stderr);
   running = await startFixture(fixture, 'production');
@@ -121,6 +121,42 @@ saveStore();db.close();`, 'development', temporary);
   await page.getByTestId('claim-pay').click();
   await page.getByTestId('claim-detail-dialog').getByText('PAID', { exact: true }).first().waitFor();
   checks.push('claim approval waits for payment; payment with a transfer proof reaches PAID');
+  await page.keyboard.press('Escape');
+  // Mobile viewport check (iPhone 390x844): AutoDistributeModal anti-overflow, auto-preview & 1-click sticky execute
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(running.base + '/leads');
+  await page.getByTestId('auto-distribute-button').waitFor();
+  await page.getByTestId('auto-distribute-button').click();
+  const autoDistModal = page.getByTestId('auto-distribute-modal');
+  await autoDistModal.waitFor();
+  await page.getByTestId('autodist-live-status').getByText(/Siap menyebarkan 1 data/).waitFor({ timeout: 8000 });
+  const mobileMetrics = await page.evaluate(() => {
+    const modal = document.querySelector('[data-testid="auto-distribute-modal"]');
+    const btn = document.querySelector('[data-testid="autodist-execute-btn"]');
+    const modalRect = modal.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    return {
+      modalScrollWidth: modal.scrollWidth,
+      modalClientWidth: modal.clientWidth,
+      modalLeft: modalRect.left,
+      modalRight: modalRect.right,
+      btnTop: btnRect.top,
+      btnBottom: btnRect.bottom,
+      btnDisabled: btn.disabled,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    };
+  });
+  assert.ok(mobileMetrics.modalScrollWidth <= mobileMetrics.modalClientWidth + 1, `Modal overflow horizontal: ${JSON.stringify(mobileMetrics)}`);
+  assert.ok(mobileMetrics.modalLeft >= 0 && mobileMetrics.modalRight <= mobileMetrics.viewportWidth + 1, `Modal keluar batas layar HP: ${JSON.stringify(mobileMetrics)}`);
+  assert.ok(mobileMetrics.btnTop >= 0 && mobileMetrics.btnBottom <= mobileMetrics.viewportHeight, `Tombol eksekusi tidak sticky di viewport HP: ${JSON.stringify(mobileMetrics)}`);
+  assert.equal(mobileMetrics.btnDisabled, false, 'Tombol eksekusi harus langsung aktif lewat auto-preview tanpa klik preview manual');
+  await page.screenshot({ path: path.join(report, 'mobile-autodist-390x844.png'), fullPage: false });
+  const distResp = page.waitForResponse(response => response.url().endsWith('/api/leads/auto-distribute') && response.request().method() === 'POST', { timeout: 8000 });
+  await page.getByTestId('autodist-execute-btn').click();
+  assert.equal((await distResp).status(), 200);
+  await autoDistModal.waitFor({ state: 'hidden', timeout: 8000 });
+  checks.push('mobile 390x844 AutoDistributeModal has zero horizontal overflow, auto-preview enabled, sticky CTA visible, and 1-click execute succeeds');
   assert.deepEqual(errors, [], 'No uncaught browser application errors');
   fs.writeFileSync(path.join(report, 'result.json'), JSON.stringify({ status: 'passed', checks, browser: await browser.version(), live_data_used: false }, null, 2));
   console.log('BROWSER PASSED: login/password gate, settings, Siantar supervisor selection, individual document review and approval/payment. Synthetic data only.');
