@@ -43,6 +43,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
   const [recallFirst, setRecallFirst] = useState(true);
   const [recallScope, setRecallScope] = useState("unproductive_only");
   const [includeFollowup, setIncludeFollowup] = useState(false);
+  const [includeTertarik, setIncludeTertarik] = useState(false);
   const [minIdleDays, setMinIdleDays] = useState(0);
   const [targetMode, setTargetMode] = useState("smart_auto"); // "smart_auto" | "selected_targets"
   const [selectedTargets, setSelectedTargets] = useState([]);
@@ -95,6 +96,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
             city,
             source_scope: onlyRecallScope,
             include_stalled_followup: includeFollowup,
+            include_stalled_tertarik: includeTertarik,
             min_idle_days: Number(minIdleDays)
           });
           if (seq !== previewSeqRef.current) return;
@@ -107,6 +109,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
             recall_first: recallFirst,
             recall_scope: recallScope,
             include_stalled_followup: includeFollowup,
+            include_stalled_tertarik: includeTertarik,
             min_idle_days: Number(minIdleDays),
             target_mode: targetMode,
             target_ids: selectedTargets,
@@ -132,6 +135,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
       recallFirst,
       recallScope,
       includeFollowup,
+      includeTertarik,
       minIdleDays,
       targetMode,
       selectedTargets,
@@ -170,6 +174,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
           city,
           source_scope: onlyRecallScope,
           include_stalled_followup: includeFollowup,
+          include_stalled_tertarik: includeTertarik,
           min_idle_days: Number(minIdleDays)
         });
         toast.success(
@@ -186,6 +191,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
           recall_first: recallFirst,
           recall_scope: recallScope,
           include_stalled_followup: includeFollowup,
+          include_stalled_tertarik: includeTertarik,
           min_idle_days: Number(minIdleDays),
           target_mode: targetMode,
           target_ids: selectedTargets,
@@ -416,14 +422,24 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
                         <option value={14}>Mengendap &ge; 14 Hari</option>
                       </select>
                     </div>
-                    <div className="flex items-end pb-1">
+                    <div className="flex flex-col justify-end gap-1.5 pb-0.5">
                       <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                         <Checkbox
                           checked={includeFollowup}
                           onCheckedChange={(v) => setIncludeFollowup(Boolean(v))}
                           data-testid="autodist-include-followup"
                         />
-                        <span>Sertakan Follow-up macet</span>
+                        <span className="truncate">Sertakan Follow-up macet</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-[11px] text-sky-900 cursor-pointer">
+                        <Checkbox
+                          checked={includeTertarik}
+                          onCheckedChange={(v) => setIncludeTertarik(Boolean(v))}
+                          data-testid="autodist-include-tertarik"
+                        />
+                        <span className="truncate" title="Hanya menarik Leads Tertarik tanpa tindak lanjut minimal 14 hari">
+                          Leads Tertarik (&ge;14 hr)
+                        </span>
                       </label>
                     </div>
                   </div>
@@ -574,14 +590,24 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
                     <option value={14}>Mengendap &ge; 14 Hari</option>
                   </select>
                 </div>
-                <div className="flex items-end pb-1">
+                <div className="flex flex-col justify-end gap-1.5 pb-0.5">
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
                     <Checkbox
                       checked={includeFollowup}
                       onCheckedChange={(v) => setIncludeFollowup(Boolean(v))}
                       data-testid="recall-only-include-followup"
                     />
-                    <span>Sertakan Follow-up macet</span>
+                    <span className="truncate">Sertakan Follow-up macet</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] font-medium text-sky-900 cursor-pointer">
+                    <Checkbox
+                      checked={includeTertarik}
+                      onCheckedChange={(v) => setIncludeTertarik(Boolean(v))}
+                      data-testid="recall-only-include-tertarik"
+                    />
+                    <span className="truncate" title="Hanya menarik Leads Tertarik tanpa tindak lanjut minimal 14 hari">
+                      Leads Tertarik (&ge;14 hr)
+                    </span>
                   </label>
                 </div>
               </div>

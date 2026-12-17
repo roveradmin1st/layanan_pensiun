@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatLeadContactInline, resolveLeadCityLabel } from "../components/leads/LeadContactDisplay";
+import ReferralLinkCard from "../components/leads/ReferralLinkCard";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin, fmtDateTime, fmtDate, rp } from "../lib/format";
 import { PageHeader, CtaButton, Empty, StatusBadge, DashboardSkeleton } from "../components/common";
@@ -52,7 +53,7 @@ function AdminDashboard({ d, user }) {
   const isCentral = ["super_admin", "admin_ops"].includes(user?.role);
   const isSalesManager = user?.role === "sales_manager";
   const isBranchAdmin = user?.role === "admin_branch";
-  const s = d.by_status || { baru: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
+  const s = d.by_status || { baru: 0, tertarik: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
   const fin = d.financials || {
     monthly_target: 5000000000,
     target_progress_pct: 7.1,
@@ -116,6 +117,13 @@ function AdminDashboard({ d, user }) {
           </div>
         }
       />
+
+      {isSalesManager && (
+        <ReferralLinkCard
+          user={{ ...user, referral_code: user?.referral_code || d.referral_code }}
+          interestedCount={s.tertarik || 0}
+        />
+      )}
 
       {/* =========================================================================
           TIER 1: EXECUTIVE REVENUE & PROFIT COMMAND (HERO BANNER)
@@ -566,24 +574,68 @@ function AdminDashboard({ d, user }) {
 }
 
 function MarketingDashboard({ d, user }) {
-  const s = d.by_status || { baru: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
+  const s = d.by_status || { baru: 0, tertarik: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
   const fin = d.financials || { total_booking_volume: 0, total_paid_incentives: 0, pipeline_value: 0 };
+  const draftSims = Number(d.draft_simulations_count || 0);
+  const draftApps = Number(d.draft_applications_count || 0);
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Dashboard Marketing"
         title={`Selamat bekerja, ${user.name.split(" ")[0]}`}
-        desc="Leads yang ditugaskan kepada Anda, realisasi pencairan akad, dan jadwal tindak lanjut hari ini."
+        desc="Leads yang ditugaskan kepada Anda, tautan referral khusus, realisasi pencairan akad, dan jadwal tindak lanjut hari ini."
         actions={
-          <CtaButton asChild data-testid="quick-calc-button">
-            <Link to="/kalkulator">
-              <Plus className="mr-2 h-4 w-4" />
-              Buat Simulasi
-            </Link>
-          </CtaButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="border-[#351080]/30 bg-white text-[#351080] hover:bg-[#351080]/5" data-testid="quick-request-leads-button">
+              <Link to="/permintaan-data">
+                <Inbox className="mr-2 h-4 w-4" />
+                Permintaan Data Marketing
+              </Link>
+            </Button>
+            <CtaButton asChild data-testid="quick-calc-button">
+              <Link to="/kalkulator">
+                <Plus className="mr-2 h-4 w-4" />
+                Buat Simulasi
+              </Link>
+            </CtaButton>
+          </div>
         }
       />
+
+      <ReferralLinkCard
+        user={{ ...user, referral_code: user?.referral_code || d.referral_code }}
+        interestedCount={s.tertarik || 0}
+      />
+
+      {(draftSims > 0 || draftApps > 0) && (
+        <div
+          className="flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+          data-testid="marketing-draft-reminder"
+        >
+          <div>
+            <p className="font-bold">Progres Tersimpan Sementara (Draft)</p>
+            <p className="mt-0.5 text-amber-800">
+              Anda memiliki{" "}
+              {draftSims > 0 && <b>{draftSims} Draft Simulasi</b>}
+              {draftSims > 0 && draftApps > 0 ? " dan " : ""}
+              {draftApps > 0 && <b>{draftApps} Draft Pengajuan Berkas</b>} yang dapat dilanjutkan kapan saja.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {draftSims > 0 && (
+              <Button asChild size="sm" variant="outline" className="h-8 border-amber-300 bg-white text-xs font-bold text-amber-900">
+                <Link to="/simulasi?status=draft">Lanjutkan Draft Simulasi</Link>
+              </Button>
+            )}
+            {draftApps > 0 && (
+              <Button asChild size="sm" className="h-8 bg-[#351080] text-xs font-bold text-white hover:bg-[#280b63]">
+                <Link to="/progress?stage=draft">Lanjutkan Draft Pengajuan</Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Mini Financial Row for Marketer */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -606,7 +658,7 @@ function MarketingDashboard({ d, user }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs text-slate-500 font-medium">Leads Saya</p>
           <p className="text-xl font-bold text-slate-900 lp-num mt-1">{d.total_leads}</p>
@@ -615,6 +667,14 @@ function MarketingDashboard({ d, user }) {
           <p className="text-xs text-slate-500 font-medium">Leads Baru</p>
           <p className="text-xl font-bold text-[#5720B8] lp-num mt-1">{s.baru}</p>
         </div>
+        <Link
+          to="/leads?status=tertarik"
+          className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm transition hover:border-sky-300 hover:bg-sky-50"
+          data-testid="kpi-leads-tertarik"
+        >
+          <p className="text-xs text-sky-800 font-semibold">Leads Tertarik</p>
+          <p className="text-xl font-bold text-sky-900 lp-num mt-1">{s.tertarik || 0}</p>
+        </Link>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs text-slate-500 font-medium">Follow-up Hari Ini</p>
           <p className="text-xl font-bold text-amber-600 lp-num mt-1">{d.follow_up_today}</p>

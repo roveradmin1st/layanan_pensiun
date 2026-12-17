@@ -84,6 +84,12 @@ import {
   prependLeadSystemActivity
 } from "./engines/lead-distribution-engine.js";
 import { todayWibIso, yearMonthWibCompact, isoTimestampToWibDate } from "./utils/time-wib.js";
+import {
+  sanitizeReferralCode,
+  resolveUserReferralCode,
+  findActiveReferralOwner,
+  isDirectSmOwnedLead
+} from "./utils/referral.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4000);
@@ -171,12 +177,28 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get("/api/public/config", (_req, res) => {
+app.get("/api/public/config", (req, res) => {
   res.setHeader("Cache-Control", "no-store, max-age=0");
+  const turnstile_site_key = String(
+    process.env.TURNSTILE_SITE_KEY || process.env.VITE_TURNSTILE_SITE_KEY || ""
+  ).trim();
+  const rawRef = typeof req.query?.ref === "string" ? req.query.ref : "";
+  const cleanRef = sanitizeReferralCode(rawRef);
+  let referral = null;
+  if (cleanRef) {
+    const owner = findActiveReferralOwner(getStore(), cleanRef);
+    if (owner) {
+      referral = {
+        code: resolveUserReferralCode(owner),
+        advisor_name: owner.name,
+        role_label: owner.role === "sales_manager" ? "Sales Manager" : "Konsultan Pembiayaan",
+        branch: normalizeBranch(owner.branch) || "PUSAT JAKARTA"
+      };
+    }
+  }
   return res.status(200).json({
-    turnstile_site_key: String(
-      process.env.TURNSTILE_SITE_KEY || process.env.VITE_TURNSTILE_SITE_KEY || ""
-    ).trim()
+    turnstile_site_key,
+    ...(referral ? { referral } : {})
   });
 });
 
@@ -253,6 +275,7 @@ function sanitizeUser(u) {
     active: u.active !== false,
     must_change_password: u.must_change_password === true,
     capabilities: { web_restore: !IS_PROD, web_backup: !IS_PROD },
+    referral_code: resolveUserReferralCode(u) || null,
     manager_id: u.manager_id || null,
     manager_name: u.manager_name || null
   };
@@ -591,7 +614,7 @@ function canBsiUserAccessLead(user, lead, store = getStore()) {
       return false;
     }
   }
-  if (!lead.assigned_to && Number(lead.age || 0) > 70) {
+  if (!lead.assigned_to && !isDirectSmOwnedLead(lead) && Number(lead.age || 0) > 70) {
     return false;
   }
   return true;
@@ -764,14 +787,38 @@ function serializeClaimForUser(claim, user, store = getStore()) {
 function serializeApplicationForUser(appItem, claimSummary = null, store = getStore()) {
   if (!appItem) return null;
   const directSm = isDirectSmApplication(store, appItem);
+  const isDraft = Boolean(appItem.is_draft || appItem.pending?.type === "draft");
   const normalizedPending =
     directSm && appItem.pending && appItem.pending.party === "marketing"
       ? { ...appItem.pending, party: "sales_manager" }
       : appItem.pending;
+  const lead = appItem.lead_id && store?.leads
+    ? store.leads.find((l) => l.id === appItem.lead_id)
+    : null;
+  const leadSnapshot = lead
+    ? {
+        id: lead.id,
+        name: lead.name || appItem.lead_name || "",
+        phone: lead.phone || "",
+        mobile_phone: lead.mobile_phone || lead.phone || "",
+        telephone: lead.telephone || "",
+        city: lead.city || "",
+        nopen: lead.nopen || "",
+        nip: lead.nip || "",
+        birth_date: lead.birth_date || "",
+        age: Number(lead.age) || 0,
+        pension_salary: Number(lead.pension_salary) || 0,
+        status: lead.status || "",
+        notes: lead.notes || ""
+      }
+    : null;
   return {
     ...appItem,
+    is_draft: isDraft,
+    draft_notes: appItem.draft_notes || "",
     owner_type: directSm ? "sales_manager" : "marketing",
     pending: normalizedPending,
+    lead_snapshot: leadSnapshot,
     claim: claimSummary
   };
 }
@@ -927,7 +974,7 @@ app.post("/api/auth/reset-password", (req, res) => {
 app.get("/api/dashboard", requireAuth, (req, res) => {
   const store = getStore();
   const visibleLeads = scopeLeads(store, req.user);
-  const by_status = { baru: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
+  const by_status = { baru: 0, tertarik: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
   for (const l of visibleLeads) {
     by_status[l.status] = (by_status[l.status] || 0) + 1;
   }
@@ -943,10 +990,14 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
     });
   }
 
-  // Scoped Applications & Claims
-  const visibleApps = store.applications.filter((a) => canAccessApplication(req.user, a, store));
+  // Scoped Applications & Claims (exclude drafts from executive revenue/pipeline & productivity KPIs)
+  const allVisibleApps = store.applications.filter((a) => canAccessApplication(req.user, a, store));
+  const visibleApps = allVisibleApps.filter((a) => a.is_draft !== true);
+  const draftAppsCount = allVisibleApps.filter((a) => a.is_draft === true && !a.rejected).length;
   const visibleClaims = store.claims.filter((c) => canAccessClaim(req.user, c, store));
-  const visibleSimulations = store.simulations.filter((s) => canAccessSimulation(req.user, s, store));
+  const allVisibleSimulations = store.simulations.filter((s) => canAccessSimulation(req.user, s, store));
+  const visibleSimulations = allVisibleSimulations.filter((s) => s.status !== "draft");
+  const draftSimulationsCount = allVisibleSimulations.filter((s) => s.status === "draft").length;
 
   const isCentral = req.user.role === "super_admin" || req.user.role === "admin_ops";
 
@@ -1003,6 +1054,9 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
     return res.json({
       total_leads: visibleLeads.length,
       by_status,
+      draft_simulations_count: draftSimulationsCount,
+      draft_applications_count: draftAppsCount,
+      referral_code: resolveUserReferralCode(req.user) || null,
       follow_up_today: today_leads.length,
       today_leads: today_leads.slice(0, 8).map(serializeLeadForResponse),
       recent_activity: recent_activity.slice(0, 8),
@@ -1155,9 +1209,12 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
 
   res.json({
     total_leads: visibleLeads.length,
-    unassigned: visibleLeads.filter((l) => !l.assigned_to).length,
+    unassigned: visibleLeads.filter((l) => !l.assigned_to && !isDirectSmOwnedLead(l)).length,
     by_status,
     total_simulations: visibleSimulations.length,
+    draft_simulations_count: draftSimulationsCount,
+    draft_applications_count: draftAppsCount,
+    referral_code: resolveUserReferralCode(req.user) || null,
     growth,
     team_summary: {
       role: req.user.role,
@@ -1168,7 +1225,15 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       marketing_count: marketers.length,
       active_marketers: marketers.filter((m) => m.active !== false).length,
       branch_sm_count: branchSms.length,
-      sm_queue_leads: visibleLeads.filter((l) => !l.assigned_to && (req.user.role !== "sales_manager" || l.sales_manager_id === req.user.id)).length,
+      sm_queue_leads: visibleLeads.filter(
+        (l) =>
+          !l.assigned_to &&
+          !isDirectSmOwnedLead(l) &&
+          (req.user.role !== "sales_manager" || l.sales_manager_id === req.user.id)
+      ).length,
+      direct_sm_leads_count: visibleLeads.filter(
+        (l) => isDirectSmOwnedLead(l) && (req.user.role !== "sales_manager" || l.sales_manager_id === req.user.id)
+      ).length,
       direct_sm_apps_count: directSmApps.length,
       direct_sm_booking_count: directSmBookings.length,
       direct_sm_booking_volume: directSmBookings.reduce((acc, a) => acc + (Number(a.plafond) || 0), 0)
@@ -2265,15 +2330,24 @@ app.post("/api/calc/preview", requireAuth, (req, res) => {
 app.get("/api/simulations", requireAuth, (req, res) => {
   const store = getStore();
   const q = String(req.query.q || "").toLowerCase().trim();
+  const statusFilter = String(req.query.status || "").toLowerCase().trim();
   const page = parseBoundedPage(req.query.page);
   const pageSize = parseBoundedPageSize(req.query.page_size, 10);
 
   let list = store.simulations.filter((s) => canAccessSimulation(req.user, s, store));
+  if (statusFilter === "draft") {
+    list = list.filter((s) => s.status === "draft");
+  } else if (statusFilter === "non_draft") {
+    list = list.filter((s) => s.status !== "draft");
+  } else if (["saved", "approved", "cancelled"].includes(statusFilter)) {
+    list = list.filter((s) => s.status === statusFilter);
+  }
   if (q) {
     list = list.filter((s) =>
-      s.sim_no.toLowerCase().includes(q) ||
-      String(s.result?.name || "").toLowerCase().includes(q) ||
-      String(s.result?.category || "").toLowerCase().includes(q)
+      String(s.sim_no || "").toLowerCase().includes(q) ||
+      String(s.result?.name || s.input?.name || "").toLowerCase().includes(q) ||
+      String(s.result?.category || "").toLowerCase().includes(q) ||
+      String(s.draft_notes || "").toLowerCase().includes(q)
     );
   }
 
@@ -2398,6 +2472,280 @@ function pickWhitelistedSimulationInput(body) {
   return picked;
 }
 
+const FORBIDDEN_DRAFT_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+const MAX_UI_DRAFT_JSON_BYTES = 16384;
+
+function sanitizeDraftObjectNode(value, depth = 0) {
+  if (depth > 4 || value === undefined) return undefined;
+  if (value === null || typeof value === "boolean") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") return value.slice(0, 600);
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, 40)
+      .map((item) => sanitizeDraftObjectNode(item, depth + 1))
+      .filter((item) => item !== undefined);
+  }
+  if (typeof value === "object") {
+    const out = {};
+    const keys = Object.keys(value).slice(0, 200);
+    for (const key of keys) {
+      if (FORBIDDEN_DRAFT_KEYS.has(key)) continue;
+      const safeKey = String(key).slice(0, 64);
+      const cleaned = sanitizeDraftObjectNode(value[key], depth + 1);
+      if (cleaned !== undefined) {
+        out[safeKey] = cleaned;
+      }
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function sanitizeDraftFormState(rawUiDraft) {
+  if (!rawUiDraft || typeof rawUiDraft !== "object" || Array.isArray(rawUiDraft)) {
+    return { ok: true, value: null };
+  }
+  const rawSerialized = JSON.stringify(rawUiDraft);
+  if (Buffer.byteLength(rawSerialized, "utf8") > MAX_UI_DRAFT_JSON_BYTES) {
+    return {
+      ok: false,
+      error: "Ukuran data draft kalkulator melebihi batas aman (maksimal 16 KB)."
+    };
+  }
+  const cleaned = sanitizeDraftObjectNode(rawUiDraft, 0);
+  const serialized = JSON.stringify(cleaned || {});
+  if (Buffer.byteLength(serialized, "utf8") > MAX_UI_DRAFT_JSON_BYTES) {
+    return {
+      ok: false,
+      error: "Ukuran data draft kalkulator melebihi batas aman (maksimal 16 KB)."
+    };
+  }
+  return { ok: true, value: cleaned };
+}
+
+function buildSafeSimulationDraftStub(body, bankKey, partnerParams) {
+  const partnerCfg = partnerParams?.[bankKey] || partnerParams?.ams2 || { name: "Mitra Bank" };
+  const cleanName = sanitizeCellValue(String(body?.name || "").trim()).slice(0, 120) || "Draft Calon Nasabah";
+  const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.birth_date || "").trim())
+    ? String(body.birth_date).trim()
+    : "";
+  const ageVal = birthDate ? (computeAgeDetail(birthDate).years || 0) : (Number(body?.age) > 0 ? Math.round(Number(body.age)) : 0);
+  const salaryVal = Math.max(0, Number(body?.salary || body?.pension_salary || 0) || 0);
+  const plafondVal = Math.max(0, Number(body?.plafond || body?.requested_plafond || 0) || 0);
+  const tenorVal = Math.max(0, Math.round(Number(body?.tenor || body?.requested_tenor || 0) || 0));
+  const takeOverVal = Math.max(0, Number(body?.take_over || body?.pelunasan || 0) || 0);
+
+  return {
+    is_draft: true,
+    status: "DRAFT",
+    overall_ok: false,
+    bank_key: bankKey,
+    bank_name: partnerCfg.name || bankKey,
+    name: cleanName,
+    birth_date: birthDate || null,
+    age: ageVal,
+    category: "Draft Simulasi Sementara",
+    salary: salaryVal,
+    pension_salary: salaryVal,
+    plafond: plafondVal,
+    tenor: tenorVal,
+    bank_rate: 0,
+    coop_rate: 0,
+    bank_installment: 0,
+    coop_installment: 0,
+    ratio_pct: 0,
+    proaq: 0,
+    risk: 0,
+    admin_fee: 0,
+    total_fees: 0,
+    retention: 0,
+    take_over: takeOverVal,
+    net_disbursement: 0,
+    remaining_salary: salaryVal,
+    issues: ["Simulasi masih berstatus Draft Sementara dan belum difinalisasi."]
+  };
+}
+
+app.post("/api/simulations/draft", requireAuth, requireRoles("marketing", "sales_manager", "admin_branch", "admin_ops", "super_admin"), (req, res) => {
+  const body = req.body || {};
+  const bankKey = String(body.bank_key || (isBsiScopedUser(req.user) ? "bsi_prapen" : "ams2")).trim();
+  const store = getStore();
+  if (!store.partner_parameters[bankKey] && bankKey !== "ams2") {
+    return res.status(400).json({ detail: "Mitra bank untuk draft simulasi tidak dikenali." });
+  }
+  if (!canAccessBank(req.user, bankKey)) {
+    return res.status(403).json({ detail: "Anda tidak memiliki akses untuk membuat draft simulasi pada mitra bank ini." });
+  }
+  const textErr = validateTextLengthLimit({ draft_notes: body.draft_notes }, ["draft_notes"]);
+  if (textErr) return res.status(400).json({ detail: textErr });
+
+  const uiDraftCheck = sanitizeDraftFormState(body._ui_draft || body.ui_draft);
+  if (!uiDraftCheck.ok) {
+    return res.status(400).json({ detail: uiDraftCheck.error });
+  }
+
+  let linkedLead = null;
+  if (body.lead_id) {
+    linkedLead = store.leads.find((l) => l.id === body.lead_id);
+    if (!linkedLead) {
+      return res.status(404).json({ detail: "Lead terkait tidak ditemukan." });
+    }
+    if (!canAccessLead(req.user, linkedLead, store)) {
+      return res.status(403).json({ detail: "Anda tidak memiliki akses ke lead terkait." });
+    }
+  }
+
+  const assignedLeadMkt = resolveAssignedMarketingUser(store, linkedLead?.assigned_to);
+  const effectiveMarketingId =
+    req.user.role === "marketing"
+      ? req.user.id
+      : (assignedLeadMkt ? assignedLeadMkt.id : null);
+  const mktUser = effectiveMarketingId ? store.users.find((u) => u.id === effectiveMarketingId) : null;
+  const smInfo =
+    req.user.role === "sales_manager"
+      ? { sales_manager_id: req.user.id, sales_manager_name: req.user.name }
+      : resolveSmForMarketing(store, mktUser, linkedLead?.sales_manager_id, linkedLead?.sales_manager_name);
+  const isDirectSm = !effectiveMarketingId && Boolean(smInfo.sales_manager_id);
+
+  const savedInput = pickWhitelistedSimulationInput(body);
+  if (uiDraftCheck.value) {
+    savedInput._ui_draft = uiDraftCheck.value;
+  }
+  const draftStubResult = buildSafeSimulationDraftStub(body, bankKey, store.partner_parameters);
+  const nowIso = new Date().toISOString();
+
+  const draftSim = withTransaction(() => {
+    const seq = String(store.simulations.length + 1).padStart(4, "0");
+    const ym = yearMonthWibCompact();
+    const createdDraft = {
+      id: `sim-${crypto.randomUUID()}`,
+      sim_no: `DRF-${ym}-${seq}`,
+      lead_id: linkedLead ? linkedLead.id : null,
+      bank_key: bankKey,
+      bsi_product_code: body.bsi_product_code || null,
+      policy_version: null,
+      dapem: body.dapem || "TASPEN",
+      input: savedInput,
+      result: draftStubResult,
+      status: "draft",
+      owner_type: isDirectSm ? "sales_manager" : "marketing",
+      draft_notes: String(body.draft_notes || "").trim(),
+      created_by: req.user.id,
+      created_by_name: req.user.name,
+      marketing_id: effectiveMarketingId,
+      sales_manager_id: smInfo.sales_manager_id,
+      sales_manager_name: smInfo.sales_manager_name,
+      branch: normalizeBranch(linkedLead?.branch || req.user.branch || "BANDUNG"),
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+    store.simulations.unshift(createdDraft);
+    addAuditLog(
+      req.user,
+      "save_simulation_draft",
+      createdDraft.sim_no,
+      `Menyimpan draft simulasi ${createdDraft.sim_no} (${draftStubResult.name})`,
+      req.ip
+    );
+    return createdDraft;
+  });
+
+  res.status(201).json(draftSim);
+});
+
+app.patch("/api/simulations/:id/draft", requireAuth, requireRoles("marketing", "sales_manager", "admin_branch", "admin_ops", "super_admin"), (req, res) => {
+  const store = getStore();
+  const sim = store.simulations.find((s) => s.id === req.params.id);
+  if (!sim) return res.status(404).json({ detail: "Draft simulasi tidak ditemukan." });
+  if (!canAccessSimulation(req.user, sim, store)) {
+    return res.status(403).json({ detail: "Anda tidak memiliki akses untuk memperbarui draft simulasi ini." });
+  }
+  if (sim.status !== "draft") {
+    return res.status(409).json({ detail: "Hanya simulasi berstatus draft yang dapat diperbarui sebagai draft." });
+  }
+
+  const body = req.body || {};
+  const bankKey = String(body.bank_key || sim.bank_key || "ams2").trim();
+  if (!store.partner_parameters[bankKey] && bankKey !== "ams2") {
+    return res.status(400).json({ detail: "Mitra bank untuk draft simulasi tidak dikenali." });
+  }
+  if (!canAccessBank(req.user, bankKey)) {
+    return res.status(403).json({ detail: "Anda tidak memiliki akses pada mitra bank ini." });
+  }
+  const textErr = validateTextLengthLimit({ draft_notes: body.draft_notes }, ["draft_notes"]);
+  if (textErr) return res.status(400).json({ detail: textErr });
+
+  const uiDraftCheck = sanitizeDraftFormState(body._ui_draft || body.ui_draft);
+  if (!uiDraftCheck.ok) {
+    return res.status(400).json({ detail: uiDraftCheck.error });
+  }
+
+  let linkedLead = sim.lead_id ? store.leads.find((l) => l.id === sim.lead_id) : null;
+  if (body.lead_id !== undefined) {
+    if (body.lead_id === null || body.lead_id === "") {
+      linkedLead = null;
+    } else {
+      linkedLead = store.leads.find((l) => l.id === body.lead_id);
+      if (!linkedLead) {
+        return res.status(404).json({ detail: "Lead terkait tidak ditemukan." });
+      }
+      if (!canAccessLead(req.user, linkedLead, store)) {
+        return res.status(403).json({ detail: "Anda tidak memiliki akses ke lead terkait." });
+      }
+    }
+  }
+
+  const mergedBody = { ...(sim.input || {}), ...body };
+  const savedInput = pickWhitelistedSimulationInput(mergedBody);
+  if (uiDraftCheck.value) {
+    savedInput._ui_draft = uiDraftCheck.value;
+  } else if (sim.input?._ui_draft && body._ui_draft === undefined && body.ui_draft === undefined) {
+    savedInput._ui_draft = sim.input._ui_draft;
+  }
+  const draftStubResult = buildSafeSimulationDraftStub(mergedBody, bankKey, store.partner_parameters);
+
+  withTransaction(() => {
+    sim.bank_key = bankKey;
+    sim.lead_id = linkedLead ? linkedLead.id : null;
+    sim.dapem = body.dapem || sim.dapem || "TASPEN";
+    sim.bsi_product_code = body.bsi_product_code ?? sim.bsi_product_code ?? null;
+    sim.input = savedInput;
+    sim.result = draftStubResult;
+    if (body.draft_notes !== undefined) {
+      sim.draft_notes = String(body.draft_notes || "").trim();
+    }
+    sim.updated_at = new Date().toISOString();
+    addAuditLog(
+      req.user,
+      "update_simulation_draft",
+      sim.sim_no,
+      `Memperbarui draft simulasi ${sim.sim_no} (${draftStubResult.name})`,
+      req.ip
+    );
+  });
+
+  res.json(sim);
+});
+
+app.delete("/api/simulations/:id/draft", requireAuth, requireRoles("marketing", "sales_manager", "admin_branch", "admin_ops", "super_admin"), (req, res) => {
+  const store = getStore();
+  const idx = store.simulations.findIndex((s) => s.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ detail: "Draft simulasi tidak ditemukan." });
+  const sim = store.simulations[idx];
+  if (!canAccessSimulation(req.user, sim, store)) {
+    return res.status(403).json({ detail: "Anda tidak memiliki akses untuk menghapus draft simulasi ini." });
+  }
+  if (sim.status !== "draft") {
+    return res.status(409).json({ detail: "Simulasi yang sudah difinalisasi tidak dapat dihapus sebagai draft." });
+  }
+  withTransaction(() => {
+    store.simulations.splice(idx, 1);
+    addAuditLog(req.user, "delete_simulation_draft", sim.sim_no, `Menghapus draft simulasi ${sim.sim_no}`, req.ip);
+  });
+  res.json({ ok: true, id: sim.id });
+});
+
 app.post("/api/simulations", requireAuth, (req, res) => {
   const body = req.body || {};
   const bankKey = body.bank_key || "ams2";
@@ -2411,6 +2759,20 @@ app.post("/api/simulations", requireAuth, (req, res) => {
   }
 
   const store = getStore();
+  let existingDraft = null;
+  if (body.draft_id) {
+    existingDraft = store.simulations.find((s) => s.id === body.draft_id);
+    if (!existingDraft) {
+      return res.status(404).json({ detail: "Draft simulasi yang akan difinalisasi tidak ditemukan." });
+    }
+    if (!canAccessSimulation(req.user, existingDraft, store)) {
+      return res.status(403).json({ detail: "Anda tidak memiliki akses pada draft simulasi tersebut." });
+    }
+    if (existingDraft.status !== "draft") {
+      return res.status(409).json({ detail: "Draft simulasi ini sudah pernah difinalisasi sebelumnya." });
+    }
+  }
+
   let linkedLead = null;
   if (body.lead_id) {
     linkedLead = store.leads.find((l) => l.id === body.lead_id);
@@ -2482,6 +2844,34 @@ app.post("/api/simulations", requireAuth, (req, res) => {
   const sim = withTransaction(() => {
     const seq = String(store.simulations.length + 1).padStart(4, "0");
     const ym = yearMonthWibCompact();
+    if (existingDraft) {
+      const prevDraftNo = existingDraft.sim_no;
+      existingDraft.sim_no = String(prevDraftNo || "").startsWith("DRF-")
+        ? `SIM-${ym}-${seq}`
+        : prevDraftNo;
+      existingDraft.lead_id = body.lead_id || existingDraft.lead_id || null;
+      existingDraft.bank_key = bankKey;
+      existingDraft.bsi_product_code = result.bsi_product_code || null;
+      existingDraft.policy_version = result.policy_version || null;
+      existingDraft.dapem = body.dapem || existingDraft.dapem || "TASPEN";
+      existingDraft.input = savedInput;
+      existingDraft.result = result;
+      existingDraft.status = "saved";
+      existingDraft.marketing_id = effectiveMarketingId ?? existingDraft.marketing_id ?? null;
+      existingDraft.sales_manager_id = smInfo.sales_manager_id ?? existingDraft.sales_manager_id ?? null;
+      existingDraft.sales_manager_name = smInfo.sales_manager_name ?? existingDraft.sales_manager_name ?? null;
+      existingDraft.branch = normalizeBranch(linkedLead?.branch || existingDraft.branch || req.user.branch || "BANDUNG");
+      existingDraft.updated_at = new Date().toISOString();
+      delete existingDraft.draft_notes;
+      addAuditLog(
+        req.user,
+        "finalize_simulation_draft",
+        existingDraft.sim_no,
+        `Finalisasi draft ${prevDraftNo} menjadi simulasi ${existingDraft.sim_no} untuk ${result.name} (Rp${result.plafond.toLocaleString("id-ID")})`,
+        req.ip
+      );
+      return existingDraft;
+    }
     const createdSim = {
       id: `sim-${crypto.randomUUID()}`,
       sim_no: `SIM-${ym}-${seq}`,
@@ -2525,6 +2915,12 @@ app.get("/api/simulations/:id/pdf", requireAuth, (req, res) => {
   if (!canAccessSimulation(req.user, sim, store)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses untuk mengunduh PDF simulasi ini." });
   }
+  if (sim.status === "draft" || sim.result?.is_draft) {
+    return res.status(400).json({
+      error_code: "SIMULATION_IS_DRAFT",
+      detail: "Simulasi masih berstatus Draft Sementara. Lanjutkan dan simpan simulasi final terlebih dahulu sebelum mengunduh PDF."
+    });
+  }
   const pdfBuf = generateSimulationPdfBuffer(sim);
   const safeSimFile = sanitizeSafeFilename(sim.sim_no, "SIMULASI");
   addAuditLog(req.user, "download_pdf", sim.sim_no, `Mengunduh PDF simulasi ${sim.sim_no}`, req.ip);
@@ -2543,6 +2939,12 @@ app.get("/api/simulations/:id/png", requireAuth, (req, res) => {
   if (!canAccessSimulation(req.user, sim, store)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses untuk mengunduh gambar simulasi ini." });
   }
+  if (sim.status === "draft" || sim.result?.is_draft) {
+    return res.status(400).json({
+      error_code: "SIMULATION_IS_DRAFT",
+      detail: "Simulasi masih berstatus Draft Sementara. Lanjutkan dan simpan simulasi final terlebih dahulu sebelum mengunduh ringkasan visual."
+    });
+  }
   const svgBuf = generateSimulationSvgBuffer(sim);
   const safeSimFile = sanitizeSafeFilename(sim.sim_no, "SIMULASI");
   addAuditLog(req.user, "download_image", sim.sim_no, `Mengunduh ringkasan visual ${sim.sim_no}`, req.ip);
@@ -2560,6 +2962,12 @@ app.post("/api/simulations/:id/ai-summary", requireAuth, (req, res) => {
   if (!sim) return res.status(404).json({ detail: "Simulasi tidak ditemukan" });
   if (!canAccessSimulation(req.user, sim, store)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses pada simulasi ini." });
+  }
+  if (sim.status === "draft" || sim.result?.is_draft) {
+    return res.status(400).json({
+      error_code: "SIMULATION_IS_DRAFT",
+      detail: "Simulasi masih berstatus Draft Sementara. Finalisasi perhitungan simulasi terlebih dahulu."
+    });
   }
   const r = sim.result;
   const isBsi = r.bank_key === "bsi_prapen" || !!r.bsi_details;
@@ -2679,12 +3087,23 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
   if (!canAccessSimulation(req.user, sim, store)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses untuk mengajukan simulasi ini." });
   }
+  if (sim.status === "draft" || sim.result?.is_draft) {
+    return res.status(400).json({
+      error_code: "SIMULATION_IS_DRAFT",
+      detail: "Simulasi masih berstatus Draft Sementara. Buka kembali di Kalkulator untuk menyelesaikan perhitungan sebelum diajukan."
+    });
+  }
   if (sim.status === "cancelled") {
     return res.status(400).json({ detail: "Simulasi yang telah dibatalkan tidak dapat diajukan." });
   }
   if (sim.status === "approved" || store.applications.some((a) => a.sim_id === sim.id)) {
     return res.status(409).json({ detail: "Simulasi ini sudah pernah diajukan menjadi aplikasi." });
   }
+  const asDraft = Boolean(req.body?.as_draft);
+  const draftNote = String(req.body?.note || req.body?.draft_notes || "").trim();
+  const noteErr = validateTextLengthLimit({ note: draftNote }, ["note"]);
+  if (noteErr) return res.status(400).json({ detail: noteErr });
+
   const bni = sim.result?.bni_details;
   if (sim.bank_key === "bank_bni" && bni && (
     bni.underwriting_requires_verification ||
@@ -2730,27 +3149,38 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
       : resolveSmForMarketing(store, null, smContextId, smContextName);
 
     const isDirectSm = !assignedMktUser && Boolean(smInfo.sales_manager_id);
+    const resolvedBranch = normalizeBranch(sim.branch || req.user.branch || lead?.branch || "BANDUNG");
+    const inferredCity = inferCityFromLeadContext(req.body?.city || null, resolvedBranch) || (getCitiesForBranch(resolvedBranch)[0] || "Kota Bandung");
 
     if (!lead) {
+      const contacts = resolveLeadContacts({
+        phone: req.body?.phone || "081200000000",
+        mobile_phone: req.body?.mobile_phone || req.body?.phone || "081200000000"
+      });
       lead = {
         id: `lead-${crypto.randomUUID()}`,
         name: sim.result.name,
-        nopen: "",
-        nip: "",
+        nopen: sim.input?.nopen || "",
+        nip: sim.input?.nip || "",
         birth_date: sim.result.birth_date || "1955-01-01",
         age: sim.result.age,
-        phone: req.body?.phone || "081200000000",
-        city: "Kota Bandung",
-        branch: normalizeBranch(sim.branch || req.user.branch || "BANDUNG"),
+        phone: contacts.phone || "081200000000",
+        mobile_phone: contacts.mobile_phone || contacts.phone || "081200000000",
+        telephone: contacts.telephone || "",
+        city: inferredCity,
+        branch: resolvedBranch,
         pension_salary: sim.result.salary,
-        status: "proses",
+        status: asDraft ? "tertarik" : "proses",
+        owner_type: isDirectSm ? "sales_manager" : "marketing",
         follow_up_date: todayWibIso(),
         source: "Kalkulator Simulasi",
         assigned_to: isDirectSm ? null : (assignedMktUser ? assignedMktUser.id : (sim.created_by || req.user.id)),
         assigned_name: isDirectSm ? null : (assignedMktUser ? assignedMktUser.name : (sim.created_by_name || req.user.name)),
         sales_manager_id: smInfo.sales_manager_id,
         sales_manager_name: smInfo.sales_manager_name,
-        notes: `Dibuat otomatis dari persetujuan simulasi ${sim.sim_no}`,
+        notes: asDraft
+          ? (draftNote || `Draft pengajuan dari simulasi ${sim.sim_no}`)
+          : `Dibuat otomatis dari persetujuan simulasi ${sim.sim_no}`,
         activities: [],
         documents: [],
         created_at: new Date().toISOString(),
@@ -2759,7 +3189,14 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
       store.leads.unshift(lead);
       sim.lead_id = lead.id;
     } else {
-      lead.status = "proses";
+      if (!asDraft) {
+        lead.status = "proses";
+      } else if (lead.status === "baru") {
+        lead.status = "tertarik";
+      }
+      if (isDirectSm) {
+        lead.owner_type = "sales_manager";
+      }
       lead.updated_at = new Date().toISOString();
       if (!lead.sales_manager_id && smInfo.sales_manager_id) {
         lead.sales_manager_id = smInfo.sales_manager_id;
@@ -2781,6 +3218,8 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
       sim_id: sim.id,
       lead_id: lead.id,
       lead_name: lead.name,
+      is_draft: asDraft,
+      draft_notes: draftNote,
       owner_type: isDirectSm ? "sales_manager" : "marketing",
       marketing_id: isDirectSm
         ? null
@@ -2790,7 +3229,7 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
         : (assignedMktUser ? assignedMktUser.name : (fallbackCreator ? fallbackCreator.name : (sim.created_by_name || req.user.name))),
       sales_manager_id: smInfo.sales_manager_id,
       sales_manager_name: smInfo.sales_manager_name,
-      branch: normalizeBranch(sim.branch || req.user.branch || lead.branch || "BANDUNG"),
+      branch: resolvedBranch,
       bank_key: sim.bank_key || "ams2",
       bank_name: sim.bank_key === "bank_bni" ? sim.result.bank_name || partnerCfg.name : partnerCfg.name,
       debtor_type: sim.result.category,
@@ -2805,8 +3244,10 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
       },
       pending: {
         party: isDirectSm ? "sales_manager" : "marketing",
-        type: "upload_dokumen",
-        note: "Unggah 8 dokumen wajib (PDF) lalu klik Ajukan untuk Pemeriksaan."
+        type: asDraft ? "draft" : "upload_dokumen",
+        note: asDraft
+          ? (draftNote || "Draft Pengajuan tersimpan. Lengkapi data/8 dokumen nasabah lalu klik Ajukan untuk Pemeriksaan.")
+          : "Unggah 8 dokumen wajib (PDF) lalu klik Ajukan untuk Pemeriksaan."
       },
       rejected: false,
       reject_reason: null,
@@ -2822,8 +3263,10 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
       history: [
         {
           id: `h-${crypto.randomUUID()}`,
-          action: "created",
-          note: `Pengajuan dibuat dari persetujuan simulasi ${sim.sim_no}`,
+          action: asDraft ? "saved_draft" : "created",
+          note: asDraft
+            ? `Pengajuan disimpan sebagai Draft dari simulasi ${sim.sim_no}${draftNote ? ` (${draftNote})` : ""}`
+            : `Pengajuan dibuat dari persetujuan simulasi ${sim.sim_no}`,
           user_name: req.user.name,
           role: req.user.role,
           at: new Date().toISOString()
@@ -2833,11 +3276,19 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
     };
 
     store.applications.unshift(createdApp);
-    addAuditLog(req.user, "approve_simulation", createdApp.app_no, `Menyetujui ${sim.sim_no} menjadi pengajuan ${createdApp.app_no}`, req.ip);
+    addAuditLog(
+      req.user,
+      asDraft ? "approve_simulation_as_draft" : "approve_simulation",
+      createdApp.app_no,
+      asDraft
+        ? `Menyimpan ${sim.sim_no} sebagai Draft Pengajuan ${createdApp.app_no}`
+        : `Menyetujui ${sim.sim_no} menjadi pengajuan ${createdApp.app_no}`,
+      req.ip
+    );
     return createdApp;
   });
 
-  res.json(newApp);
+  res.json(serializeApplicationForUser(newApp, null, store));
 });
 
 app.post("/api/simulations/:id/cancel", requireAuth, (req, res) => {
@@ -2860,7 +3311,7 @@ app.post("/api/simulations/:id/cancel", requireAuth, (req, res) => {
 // ============================================================================
 // 5. LEADS & IMPORTS
 // ============================================================================
-const VALID_LEAD_STATUSES = ["baru", "follow_up", "proses", "berhasil", "gagal"];
+const VALID_LEAD_STATUSES = ["baru", "tertarik", "follow_up", "proses", "berhasil", "gagal"];
 const MARKETING_LEAD_ALLOWED_FIELDS = [
   "status",
   "follow_up_date",
@@ -2910,17 +3361,25 @@ function serializeLeadForResponse(lead) {
   };
 }
 
-function countTodayMarketingSelfAllocations(store, userId, todayIso) {
-  let count = 0;
-  for (const r of store?.lead_requests || []) {
+function getMarketingDailyQuotaState(store, userId, todayIso) {
+  const dailyLimit = 5;
+  const requests = (store?.lead_requests || []).filter((r) => r.requester_id === userId);
+  const pendingRequest = requests.find((r) => r.status === "PENDING") || null;
+  const pendingRequestedCount = pendingRequest ? Number(pendingRequest.requested_count || 0) : 0;
+
+  let approvedRequestsCount = 0;
+  let hasApprovedRequestToday = false;
+  for (const r of requests) {
     if (
-      r.requester_id === userId &&
       r.status === "APPROVED" &&
       isoTimestampToWibDate(r.processed_at || r.created_at || "") === todayIso
     ) {
-      count += Number(r.allocated_count || r.requested_count || 0);
+      hasApprovedRequestToday = true;
+      approvedRequestsCount += Number(r.allocated_count || r.requested_count || 0);
     }
   }
+
+  let selfCityClaimsCount = 0;
   for (const l of store?.leads || []) {
     if (!Array.isArray(l.activities)) continue;
     for (const act of l.activities) {
@@ -2930,17 +3389,40 @@ function countTodayMarketingSelfAllocations(store, userId, todayIso) {
         act.actor_id === userId &&
         isoTimestampToWibDate(act.created_at || "") === todayIso
       ) {
-        count += 1;
+        selfCityClaimsCount += 1;
       }
     }
   }
-  return count;
+
+  const usedToday = approvedRequestsCount + selfCityClaimsCount;
+  const reservedToday = usedToday + pendingRequestedCount;
+  const remainingForClaim = Math.max(0, dailyLimit - reservedToday);
+  const remainingForRequest =
+    !pendingRequest && !hasApprovedRequestToday ? Math.max(0, dailyLimit - usedToday) : 0;
+
+  return {
+    dailyLimit,
+    myRequests: requests,
+    pendingRequest,
+    pendingRequestedCount,
+    hasApprovedRequestToday,
+    approvedRequestsCount,
+    selfCityClaimsCount,
+    usedToday,
+    reservedToday,
+    remainingForClaim,
+    remainingForRequest
+  };
+}
+
+function countTodayMarketingSelfAllocations(store, userId, todayIso) {
+  return getMarketingDailyQuotaState(store, userId, todayIso).reservedToday;
 }
 
 function isEligiblePoolLeadForMarketing(store, mktUser, lead) {
-  if (!mktUser || !lead || lead.assigned_to) return false;
+  if (!mktUser || !lead || lead.assigned_to || isDirectSmOwnedLead(lead)) return false;
   const userBranch = normalizeBranch(mktUser.branch);
-  if (!userBranch || userBranch === "PUSAT") return false;
+  if (!userBranch || userBranch === "PUSAT" || userBranch === "PUSAT JAKARTA") return false;
   if (normalizeBranch(lead.branch) !== userBranch) return false;
   if (lead.sales_manager_id && lead.sales_manager_id !== mktUser.manager_id) return false;
   if (!canBsiUserAccessLead(mktUser, lead, store)) return false;
@@ -3060,9 +3542,7 @@ app.get("/api/leads/meta", requireAuth, (req, res) => {
       });
     }
 
-    const usedToday = countTodayMarketingSelfAllocations(store, req.user.id, todayIso);
-    const dailyLimit = 5;
-    const remainingToday = Math.max(0, dailyLimit - usedToday);
+    const quota = getMarketingDailyQuotaState(store, req.user.id, todayIso);
     const myLeads = (store.leads || []).filter((l) => l.assigned_to === req.user.id);
     const untouchedCount = myLeads.filter((l) => l.status === "baru" && !hasRealFollowUpActivity(l)).length;
 
@@ -3071,11 +3551,12 @@ app.get("/api/leads/meta", requireAuth, (req, res) => {
       domicile_city: formatCanonicalCity(req.user.domicile_city || "", userBranchNorm),
       total_available: eligiblePool.length,
       cities: poolCities,
-      daily_limit: dailyLimit,
-      used_today: usedToday,
-      remaining_today: remainingToday,
+      daily_limit: quota.dailyLimit,
+      used_today: quota.usedToday,
+      pending_requested_count: quota.pendingRequestedCount,
+      remaining_today: quota.remainingForClaim,
       untouched_leads_count: untouchedCount,
-      can_claim_today: remainingToday > 0 && untouchedCount <= 15 && eligiblePool.length > 0
+      can_claim_today: quota.remainingForClaim > 0 && untouchedCount <= 15 && eligiblePool.length > 0
     };
   }
 
@@ -3355,6 +3836,7 @@ app.post("/api/leads/claim-by-city", requireAuth, requireRoles("marketing"), (re
         : "Semua Kota Cabang";
 
     for (const lead of picked) {
+      lead.owner_type = "marketing";
       lead.assigned_to = freshUser.id;
       lead.assigned_name = freshUser.name;
       lead.sales_manager_id = smInfo.sales_manager_id;
@@ -3418,7 +3900,7 @@ app.get(
     let totalPool = 0;
 
     for (const l of store.leads || []) {
-      if (l.assigned_to || l.sales_manager_id) continue;
+      if (l.assigned_to || l.sales_manager_id || isDirectSmOwnedLead(l)) continue;
       const br = normalizeBranch(l.branch) || "LAINNYA";
       if (filterBranch && br !== filterBranch) continue;
       totalPool += 1;
@@ -3496,6 +3978,7 @@ app.post(
       source_scope: sourceScope,
       user_ids: Array.isArray(body.user_ids) ? body.user_ids.map(String) : [],
       include_stalled_followup: body.include_stalled_followup === true,
+      include_stalled_tertarik: body.include_stalled_tertarik === true,
       min_idle_days: minIdleDays,
       actorName: actor.name
     };
@@ -3556,6 +4039,7 @@ app.post(
       recall_first: body.recall_first === true,
       recall_scope: recallScope,
       include_stalled_followup: body.include_stalled_followup === true,
+      include_stalled_tertarik: body.include_stalled_tertarik === true,
       min_idle_days: minIdleDays,
       target_mode: targetMode,
       target_ids: Array.isArray(body.target_ids) ? body.target_ids.map(String) : [],
@@ -3652,6 +4136,7 @@ app.post("/api/leads/assign", requireAuth, requireRoles("super_admin", "admin_op
       if (lead) {
         let activityNote = "";
         if (marketer) {
+          lead.owner_type = "marketing";
           lead.assigned_to = marketer.id;
           lead.assigned_name = marketer.name;
           const smInfo =
@@ -3661,7 +4146,7 @@ app.post("/api/leads/assign", requireAuth, requireRoles("super_admin", "admin_op
           lead.sales_manager_id = smInfo.sales_manager_id;
           lead.sales_manager_name = smInfo.sales_manager_name;
           for (const s of store.simulations) {
-            if (s.lead_id === lead.id && s.status === "saved" && !s.marketing_id) {
+            if (s.lead_id === lead.id && (s.status === "saved" || s.status === "draft") && !s.marketing_id) {
               s.marketing_id = marketer.id;
               s.sales_manager_id = smInfo.sales_manager_id;
               s.sales_manager_name = smInfo.sales_manager_name;
@@ -3669,18 +4154,21 @@ app.post("/api/leads/assign", requireAuth, requireRoles("super_admin", "admin_op
           }
           activityNote = `Ditugaskan ke Marketing ${marketer.name}${smInfo.sales_manager_name ? ` (Tim SM: ${smInfo.sales_manager_name})` : ""} oleh ${req.user.name}`;
         } else if (targetSm) {
+          delete lead.owner_type;
           lead.assigned_to = null;
           lead.assigned_name = null;
           lead.sales_manager_id = targetSm.id;
           lead.sales_manager_name = targetSm.name;
           activityNote = `Diserahkan ke Antrean Sales Manager ${targetSm.name} oleh ${req.user.name}`;
         } else if (req.user.role === "sales_manager") {
+          delete lead.owner_type;
           lead.assigned_to = null;
           lead.assigned_name = null;
           lead.sales_manager_id = req.user.id;
           lead.sales_manager_name = req.user.name;
           activityNote = `Dikembalikan ke Antrean Sales Manager ${req.user.name}`;
         } else {
+          delete lead.owner_type;
           lead.assigned_to = null;
           lead.assigned_name = null;
           lead.sales_manager_id = null;
@@ -3724,13 +4212,9 @@ app.get("/api/lead-requests", requireAuth, (req, res) => {
 
   if (req.user.role === "marketing") {
     const rawBranch = req.user.branch;
-    const normalizedBranch = typeof rawBranch === "string" ? rawBranch.trim().toUpperCase() : "";
+    const normalizedBranch = normalizeBranch(rawBranch);
     const isBranchValid = Boolean(normalizedBranch && normalizedBranch !== "PUSAT" && normalizedBranch !== "PUSAT JAKARTA");
-    const myRequests = requests.filter((r) => r.requester_id === req.user.id);
-    const pendingRequest = myRequests.find((r) => r.status === "PENDING") || null;
-    const todayApproved = myRequests.find(
-      (r) => r.status === "APPROVED" && isoTimestampToWibDate(r.processed_at || r.created_at || "") === todayIso
-    );
+    const quota = getMarketingDailyQuotaState(store, req.user.id, todayIso);
 
     // Hitung berapa leads aktif milik marketing yang masih berstatus "baru"
     const myLeads = (store.leads || []).filter((l) => l.assigned_to === req.user.id);
@@ -3738,15 +4222,9 @@ app.get("/api/lead-requests", requireAuth, (req, res) => {
       (l) => l.status === "baru" && (!l.activities || l.activities.length <= 1)
     ).length;
 
-    // Hitung stok prospek unassigned yang ada di cabang marketing ini secara real-time
-    // Hanya menghitung stok yang tersedia untuk tim SM marketing ini atau stok pool cabang netral
+    // Hitung stok prospek unassigned yang sah untuk marketing ini (patuh SM, bsi_only <= 70, & kecualikan Direct SM)
     const unassignedInBranch = isBranchValid
-      ? (store.leads || []).filter(
-          (l) =>
-            !l.assigned_to &&
-            normalizeBranch(l.branch) === normalizedBranch &&
-            (!l.sales_manager_id || l.sales_manager_id === req.user.manager_id)
-        )
+      ? (store.leads || []).filter((l) => isEligiblePoolLeadForMarketing(store, req.user, l))
       : [];
 
     const branchStock = {
@@ -3756,15 +4234,24 @@ app.get("/api/lead-requests", requireAuth, (req, res) => {
     };
 
     return res.json({
-      items: myRequests,
+      items: quota.myRequests,
       user_branch: isBranchValid ? normalizedBranch : null,
       branch_valid: isBranchValid,
       branch_stock: branchStock,
-      can_request_today: !pendingRequest && !todayApproved && isBranchValid && unassignedInBranch.length > 0,
-      pending_request: pendingRequest,
-      today_approved_count: todayApproved ? (todayApproved.allocated_count || todayApproved.requested_count || 0) : 0,
+      can_request_today:
+        quota.remainingForRequest > 0 &&
+        untouchedCount <= 15 &&
+        isBranchValid &&
+        unassignedInBranch.length > 0,
+      pending_request: quota.pendingRequest,
+      today_approved_count: quota.approvedRequestsCount,
+      self_city_claims_today: quota.selfCityClaimsCount,
+      used_today: quota.usedToday,
+      daily_quota_used: quota.usedToday,
+      remaining_today: quota.remainingForRequest,
       untouched_leads_count: untouchedCount,
-      daily_limit: 5,
+      daily_limit: quota.dailyLimit,
+      daily_quota_max: quota.dailyLimit,
       active_limit: 1
     });
   }
@@ -3831,29 +4318,25 @@ app.post("/api/lead-requests", requireAuth, requireRoles("marketing"), (req, res
     });
   }
 
-  const existingRequests = store.lead_requests || [];
   const todayIso = todayWibIso();
+  const quota = getMarketingDailyQuotaState(store, req.user.id, todayIso);
 
   // 2. Validasi Anti-Spam: Maksimal 1 permohonan berstatus PENDING
-  const activePending = existingRequests.find(
-    (r) => r.requester_id === req.user.id && r.status === "PENDING"
-  );
-  if (activePending) {
+  if (quota.pendingRequest) {
     return res.status(400).json({
-      detail: `Anda masih memiliki 1 permohonan aktif (${activePending.request_no}) yang sedang menunggu persetujuan Admin Operasional. Permohonan baru dapat diajukan setelah permohonan aktif selesai diproses.`
+      detail: `Anda masih memiliki 1 permohonan aktif (${quota.pendingRequest.request_no}) yang sedang menunggu persetujuan Admin Operasional. Permohonan baru dapat diajukan setelah permohonan aktif selesai diproses.`
     });
   }
 
-  // 3. Validasi Cadence Harian: Maksimal 1 alokasi per hari ("Bisa minta lagi jika hari sudah berubah")
-  const todayApproved = existingRequests.find(
-    (r) =>
-      r.requester_id === req.user.id &&
-      r.status === "APPROVED" &&
-      isoTimestampToWibDate(r.processed_at || r.created_at || "") === todayIso
-  );
-  if (todayApproved) {
+  // 3. Validasi Cadence & Kuota Harian Terpadu (Lead Request + Pilih Database Kota <= 5 data/hari WIB)
+  if (quota.hasApprovedRequestToday || quota.remainingForRequest <= 0) {
     return res.status(400).json({
-      detail: "Anda sudah mendapatkan alokasi data prospek untuk hari ini. Sesuai aturan tata kelola, permohonan kuota data berikutnya dapat diajukan kembali besok hari."
+      detail: "Anda sudah mencapai batas kuota pengambilan/permohonan data prospek hari ini (maksimal 5 data/hari). Silakan ajukan kembali besok hari."
+    });
+  }
+  if (requestedCount > quota.remainingForRequest) {
+    return res.status(400).json({
+      detail: `Sisa kuota data prospek Anda hari ini tinggal ${quota.remainingForRequest} data (sudah terpakai ${quota.usedToday}/5 data). Mohon pilih maksimal ${quota.remainingForRequest} data.`
     });
   }
 
@@ -3870,20 +4353,22 @@ app.post("/api/lead-requests", requireAuth, requireRoles("marketing"), (req, res
 
   // 5. Validasi Cabang Resmi Pemohon (Anti-Fraud & Anti-Data Leak)
   const rawBranch = req.user.branch;
-  const userBranch = typeof rawBranch === "string" ? rawBranch.trim().toUpperCase() : "";
+  const userBranch = normalizeBranch(rawBranch);
   if (!userBranch || userBranch === "PUSAT" || userBranch === "PUSAT JAKARTA") {
     return res.status(400).json({
       detail: "Akun Anda belum memiliki penugasan kantor cabang resmi. Hubungi Admin Operasional untuk menetapkan cabang Anda sebelum mengajukan data prospek."
     });
   }
 
+  if (isBsiScopedUser(req.user) && body.target_bank && !["all", "bsi", "bsi_prapen"].includes(String(body.target_bank).trim().toLowerCase())) {
+    return res.status(403).json({
+      detail: "Akun khusus BSI hanya dapat mengajukan preferensi mitra Bank Syariah Indonesia (BSI)."
+    });
+  }
+
   // 6. Validasi Ketersediaan Stok Unassigned di Cabang Pemohon (Real-Time Pre-Check)
-  // Hanya menghitung stok yang tersedia di antrean SM pembina marketing ini atau di Pool Cabang Netral
-  const unassignedInBranch = (store.leads || []).filter(
-    (l) =>
-      !l.assigned_to &&
-      normalizeBranch(l.branch) === userBranch &&
-      (!l.sales_manager_id || l.sales_manager_id === req.user.manager_id)
+  const unassignedInBranch = (store.leads || []).filter((l) =>
+    isEligiblePoolLeadForMarketing(store, req.user, l)
   );
   if (unassignedInBranch.length === 0) {
     return res.status(400).json({
@@ -3958,15 +4443,15 @@ app.post(
     }
 
     // Verifikasi keselarasan cabang aktual marketing dengan cabang permohonan
-    const requesterBranch = String(requester.branch || "").trim().toUpperCase();
-    const reqItemBranch = String(reqItem.branch || "").trim().toUpperCase();
+    const requesterBranch = normalizeBranch(requester.branch);
+    const reqItemBranch = normalizeBranch(reqItem.branch);
     if (!requesterBranch || requesterBranch !== reqItemBranch) {
       return res.status(400).json({
         detail: `Cabang pemohon (${requesterBranch || "TIDAK ADA"}) tidak cocok dengan cabang permohonan (${reqItemBranch}). Permohonan dibatalkan guna mencegah salah alokasi wilayah.`
       });
     }
 
-    const maxCount = reqItem.requested_count || 5;
+    const requestedMaxCount = reqItem.requested_count || 5;
 
     const result = withTransaction(() => {
       // Re-check idempotency in transaction
@@ -3974,14 +4459,21 @@ app.post(
         throw new Error("Permohonan sudah berstatus non-pending.");
       }
 
-      // Query pool leads unassigned yang cocok dengan cabang (normalized), segmentasi, dan isolasi SM
-      // Dilarang mengambil stok antrean milik Sales Manager lain!
+      const txQuota = getMarketingDailyQuotaState(store, requester.id, todayWibIso());
+      const remainingDailyAllowance = Math.max(0, txQuota.dailyLimit - txQuota.usedToday);
+      if (remainingDailyAllowance <= 0) {
+        return {
+          ok: false,
+          error: `Pemohon (${requester.name}) sudah menghabiskan kuota harian 5 data hari ini melalui pengambilan database mandiri.`
+        };
+      }
+      const maxCount = Math.min(requestedMaxCount, remainingDailyAllowance);
+
+      // Query pool leads unassigned yang cocok dengan cabang (normalized), segmentasi, isolasi SM, & kecualikan Direct SM
       const isEligiblePoolLead = (l) => {
-        if (l.assigned_to) return false;
+        if (!isEligiblePoolLeadForMarketing(store, requester, l)) return false;
         const leadBranch = normalizeBranch(l.branch);
-        if (!leadBranch || leadBranch !== normalizeBranch(reqItemBranch)) return false;
-        if (l.sales_manager_id && l.sales_manager_id !== requester.manager_id) return false;
-        if (isBsiScopedUser(requester) && Number(l.age || 0) > 70) return false;
+        if (!leadBranch || leadBranch !== reqItemBranch) return false;
         return true;
       };
 
@@ -4027,6 +4519,7 @@ app.post(
       const smInfo = resolveSmForMarketing(store, requester);
 
       for (const lead of allocatedLeads) {
+        lead.owner_type = "marketing";
         lead.assigned_to = requester.id;
         lead.assigned_name = requester.name;
         lead.sales_manager_id = smInfo.sales_manager_id;
@@ -4222,6 +4715,7 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
           lead.assigned_to = m ? m.id : null;
           lead.assigned_name = m ? m.name : null;
           if (m) {
+            lead.owner_type = "marketing";
             const smInfo =
               req.user.role === "sales_manager"
                 ? { sales_manager_id: req.user.id, sales_manager_name: req.user.name }
@@ -4229,15 +4723,18 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
             lead.sales_manager_id = smInfo.sales_manager_id;
             lead.sales_manager_name = smInfo.sales_manager_name;
             for (const s of store.simulations) {
-              if (s.lead_id === lead.id && s.status === "saved" && !s.marketing_id) {
+              if (s.lead_id === lead.id && (s.status === "saved" || s.status === "draft") && !s.marketing_id) {
                 s.marketing_id = m.id;
                 s.sales_manager_id = smInfo.sales_manager_id;
                 s.sales_manager_name = smInfo.sales_manager_name;
               }
             }
           } else if (req.user.role === "sales_manager") {
+            delete lead.owner_type;
             lead.sales_manager_id = req.user.id;
             lead.sales_manager_name = req.user.name;
+          } else {
+            delete lead.owner_type;
           }
         } else {
           lead[key] = body[key];
@@ -4776,6 +5273,7 @@ app.get("/api/applications", requireAuth, (req, res) => {
     );
   }
   if (stage === "ditolak") list = list.filter((a) => a.rejected);
+  else if (stage === "draft") list = list.filter((a) => !a.rejected && Boolean(a.is_draft || a.pending?.type === "draft"));
   else if (stage) list = list.filter((a) => a.stage === stage && !a.rejected);
   if (branch) list = list.filter((a) => a.branch === branch);
   if (date_from) list = list.filter((a) => a.created_at.slice(0, 10) >= date_from);
@@ -4812,6 +5310,341 @@ app.get("/api/applications", requireAuth, (req, res) => {
     serializeApplicationForUser(a, claimMap.get(a.id) || null, store)
   );
   res.json({ items, total, page, page_size: pageSize, branches: visibleBranches });
+});
+
+app.post("/api/applications/draft", requireAuth, requireRoles("marketing", "sales_manager", "admin_branch", "admin_ops", "super_admin"), (req, res) => {
+  const store = getStore();
+  const body = req.body || {};
+  const textErr = validateTextLengthLimit({ draft_notes: body.draft_notes, notes: body.notes }, ["draft_notes", "notes"]);
+  if (textErr) return res.status(400).json({ detail: textErr });
+  const nonNegErr = validateNonNegativeFields(body, ["plafond", "tenor", "pension_salary"]);
+  if (nonNegErr) return res.status(400).json({ detail: nonNegErr });
+
+  let lead = null;
+  if (body.lead_id) {
+    lead = store.leads.find((l) => l.id === body.lead_id);
+    if (!lead) return res.status(404).json({ detail: "Lead nasabah tidak ditemukan." });
+    if (!canAccessLead(req.user, lead, store)) {
+      return res.status(403).json({ detail: "Anda tidak memiliki akses pada lead nasabah ini." });
+    }
+  }
+
+  const cleanName = sanitizeCellValue(String(body.lead_name || body.name || lead?.name || "").trim()).slice(0, 120);
+  if (!cleanName || cleanName.length < 2) {
+    return res.status(400).json({ detail: "Minimal Nama Calon Nasabah wajib diisi untuk menyimpan Draft Pengajuan." });
+  }
+
+  const bankKey = String(body.bank_key || (isBsiScopedUser(req.user) ? "bsi_prapen" : "ams2")).trim();
+  if (!store.partner_parameters[bankKey] && bankKey !== "ams2") {
+    return res.status(400).json({ detail: "Mitra bank pengajuan tidak dikenali." });
+  }
+  if (!canAccessBank(req.user, bankKey)) {
+    return res.status(403).json({ detail: "Anda tidak memiliki akses untuk membuat pengajuan pada mitra bank ini." });
+  }
+
+  const partnerCfg = store.partner_parameters[bankKey] || store.partner_parameters.ams2;
+  const draftNotes = String(body.draft_notes ?? body.notes ?? "").trim();
+  const plafondVal = Math.max(0, Math.round(Number(body.plafond || 0) || 0));
+  const tenorVal = Math.max(0, Math.round(Number(body.tenor || 0) || 0));
+  const salaryVal = body.pension_salary !== undefined && body.pension_salary !== ""
+    ? Math.max(0, Math.round(Number(body.pension_salary) || 0))
+    : null;
+  const birthDateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(body.birth_date || "").trim())
+    ? String(body.birth_date).trim()
+    : null;
+
+  const createdDraftApp = withTransaction(() => {
+    const assignedMktUser =
+      (req.user.role === "marketing" ? req.user : null) ||
+      resolveAssignedMarketingUser(store, body.marketing_id) ||
+      resolveAssignedMarketingUser(store, lead?.assigned_to);
+    const smContextId =
+      req.user.role === "sales_manager"
+        ? req.user.id
+        : (lead?.sales_manager_id || null);
+    const smContextName =
+      req.user.role === "sales_manager"
+        ? req.user.name
+        : (lead?.sales_manager_name || null);
+    const smInfo = assignedMktUser
+      ? (req.user.role === "sales_manager"
+          ? { sales_manager_id: req.user.id, sales_manager_name: req.user.name }
+          : resolveSmForMarketing(store, assignedMktUser, smContextId, smContextName))
+      : resolveSmForMarketing(store, null, smContextId, smContextName);
+
+    const isDirectSm = !assignedMktUser && Boolean(smInfo.sales_manager_id);
+    const resolvedBranch = normalizeBranch(
+      lead?.branch ||
+      (!isGlobalBranchScope(req.user) ? req.user.branch : (body.branch || "BANDUNG"))
+    );
+    const resolvedCity = formatCanonicalCity(
+      body.city || lead?.city || inferCityFromLeadContext(null, resolvedBranch) || (getCitiesForBranch(resolvedBranch)[0] || "Kota Bandung"),
+      resolvedBranch
+    );
+    const contacts = resolveLeadContacts({
+      phone: body.phone ?? lead?.phone ?? "",
+      mobile_phone: body.mobile_phone ?? body.phone ?? lead?.mobile_phone ?? lead?.phone ?? "",
+      telephone: body.telephone ?? lead?.telephone ?? ""
+    });
+    const nowIso = new Date().toISOString();
+
+    if (!lead) {
+      const computedAge = birthDateStr ? (computeAgeDetail(birthDateStr).years || 60) : 60;
+      lead = {
+        id: `lead-${crypto.randomUUID()}`,
+        name: cleanName,
+        nopen: sanitizeCellValue(String(body.nopen || "").trim()).slice(0, 60),
+        nip: sanitizeCellValue(String(body.nip || "").trim()).slice(0, 60),
+        birth_date: birthDateStr || "",
+        age: computedAge,
+        phone: contacts.phone || "",
+        mobile_phone: contacts.mobile_phone || contacts.phone || "",
+        telephone: contacts.telephone || "",
+        city: resolvedCity,
+        branch: resolvedBranch,
+        pension_salary: salaryVal ?? 0,
+        status: "tertarik",
+        owner_type: isDirectSm ? "sales_manager" : "marketing",
+        follow_up_date: todayWibIso(),
+        source: "Draft Pengajuan",
+        assigned_to: isDirectSm ? null : (assignedMktUser ? assignedMktUser.id : req.user.id),
+        assigned_name: isDirectSm ? null : (assignedMktUser ? assignedMktUser.name : req.user.name),
+        sales_manager_id: smInfo.sales_manager_id,
+        sales_manager_name: smInfo.sales_manager_name,
+        notes: draftNotes || "Draft pengajuan sedang dilengkapi dokumen/datanya.",
+        activities: [],
+        documents: [],
+        created_at: nowIso,
+        updated_at: nowIso
+      };
+      store.leads.unshift(lead);
+    } else {
+      lead.name = cleanName;
+      if (body.nopen !== undefined) lead.nopen = sanitizeCellValue(String(body.nopen || "").trim()).slice(0, 60);
+      if (body.nip !== undefined) lead.nip = sanitizeCellValue(String(body.nip || "").trim()).slice(0, 60);
+      if (birthDateStr) {
+        lead.birth_date = birthDateStr;
+        const nextAge = computeAgeDetail(birthDateStr).years;
+        if (nextAge > 0) lead.age = nextAge;
+      }
+      if (contacts.phone) lead.phone = contacts.phone;
+      if (contacts.mobile_phone) lead.mobile_phone = contacts.mobile_phone;
+      if (body.telephone !== undefined) lead.telephone = contacts.telephone || "";
+      if (body.city) lead.city = resolvedCity;
+      if (salaryVal !== null) lead.pension_salary = salaryVal;
+      if (lead.status === "baru") lead.status = "tertarik";
+      if (isDirectSm) lead.owner_type = "sales_manager";
+      lead.updated_at = nowIso;
+    }
+
+    const seq = String(store.applications.length + 1).padStart(4, "0");
+    const ym = yearMonthWibCompact();
+    const appObj = {
+      id: `app-${crypto.randomUUID()}`,
+      app_no: `APP-${ym}-${seq}`,
+      sim_id: null,
+      lead_id: lead.id,
+      lead_name: lead.name,
+      is_draft: true,
+      draft_notes: draftNotes,
+      owner_type: isDirectSm ? "sales_manager" : "marketing",
+      marketing_id: isDirectSm ? null : (assignedMktUser ? assignedMktUser.id : req.user.id),
+      marketing_name: isDirectSm ? "" : (assignedMktUser ? assignedMktUser.name : req.user.name),
+      sales_manager_id: smInfo.sales_manager_id,
+      sales_manager_name: smInfo.sales_manager_name,
+      branch: resolvedBranch,
+      bank_key: bankKey,
+      bank_name: partnerCfg?.name || bankKey,
+      debtor_type: sanitizeCellValue(String(body.debtor_type || "Pensiun").trim()).slice(0, 80) || "Pensiun",
+      dapem: ["TASPEN", "ASABRI"].includes(String(body.dapem || "").toUpperCase())
+        ? String(body.dapem).toUpperCase()
+        : "TASPEN",
+      plafond: plafondVal,
+      tenor: tenorVal,
+      stage: "upload_dokumen",
+      stage_index: 0,
+      stages: APP_STAGES,
+      stage_data: {
+        upload_dokumen: { by_name: req.user.name, at: nowIso }
+      },
+      pending: {
+        party: isDirectSm ? "sales_manager" : "marketing",
+        type: "draft",
+        note: draftNotes || "Draft Pengajuan tersimpan. Lengkapi data nasabah, nominal plafond/tenor, dan 8 dokumen wajib sebelum diajukan."
+      },
+      rejected: false,
+      reject_reason: null,
+      booking: null,
+      checklist: DOC_TEMPLATE.map((d) => ({
+        ...d,
+        status: null,
+        filename: null,
+        uploaded_at: null,
+        versions: 0,
+        note: ""
+      })),
+      history: [
+        {
+          id: `h-${crypto.randomUUID()}`,
+          action: "saved_draft",
+          note: `Draft Pengajuan disimpan sementara${draftNotes ? `: ${draftNotes}` : ""}`,
+          user_name: req.user.name,
+          role: req.user.role,
+          at: nowIso
+        }
+      ],
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+
+    store.applications.unshift(appObj);
+    addAuditLog(
+      req.user,
+      "create_application_draft",
+      appObj.app_no,
+      `Membuat Draft Pengajuan ${appObj.app_no} untuk ${lead.name}`,
+      req.ip
+    );
+    return appObj;
+  });
+
+  res.status(201).json(serializeApplicationForUser(createdDraftApp, null, store));
+});
+
+app.patch("/api/applications/:id/draft", requireAuth, requireRoles("marketing", "sales_manager", "admin_branch", "admin_ops", "super_admin"), (req, res) => {
+  const store = getStore();
+  const appItem = store.applications.find((a) => a.id === req.params.id);
+  if (!appItem) return res.status(404).json({ detail: "Pengajuan tidak ditemukan." });
+  if (!canAccessApplication(req.user, appItem, store)) {
+    return res.status(403).json({ detail: "Anda tidak memiliki akses pada pengajuan ini." });
+  }
+  if (appItem.rejected || appItem.stage === "booking_live") {
+    return res.status(409).json({ detail: "Pengajuan final atau ditolak tidak dapat disimpan sebagai draft." });
+  }
+  if (appItem.stage !== "upload_dokumen") {
+    return res.status(409).json({ detail: "Pengajuan sudah diteruskan ke tahap verifikasi bank dan tidak dapat diubah sebagai draft." });
+  }
+  if (
+    (req.user.role === "marketing" || req.user.role === "sales_manager") &&
+    appItem.pending?.party === "admin_ops" &&
+    appItem.pending?.type === "pemeriksaan"
+  ) {
+    return res.status(409).json({ detail: "Pengajuan sedang diperiksa Admin Operasional. Tunggu hasil verifikasi atau permintaan revisi." });
+  }
+
+  const body = req.body || {};
+  const textErr = validateTextLengthLimit({ draft_notes: body.draft_notes, notes: body.notes }, ["draft_notes", "notes"]);
+  if (textErr) return res.status(400).json({ detail: textErr });
+  const nonNegErr = validateNonNegativeFields(body, ["plafond", "tenor", "pension_salary"]);
+  if (nonNegErr) return res.status(400).json({ detail: nonNegErr });
+
+  if (body.bank_key !== undefined) {
+    const nextBank = String(body.bank_key || "").trim();
+    if (!store.partner_parameters[nextBank] && nextBank !== "ams2") {
+      return res.status(400).json({ detail: "Mitra bank pengajuan tidak dikenali." });
+    }
+    if (!canAccessBank(req.user, nextBank)) {
+      return res.status(403).json({ detail: "Anda tidak memiliki akses pada mitra bank ini." });
+    }
+    if (appItem.sim_id && nextBank !== appItem.bank_key) {
+      return res.status(409).json({ detail: "Mitra bank pada pengajuan yang terikat simulasi final tidak dapat diganti langsung." });
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  withTransaction(() => {
+    const lead = appItem.lead_id ? store.leads.find((l) => l.id === appItem.lead_id) : null;
+    if (body.lead_name !== undefined || body.name !== undefined) {
+      const cleanName = sanitizeCellValue(String(body.lead_name ?? body.name ?? "").trim()).slice(0, 120);
+      if (cleanName.length >= 2) {
+        appItem.lead_name = cleanName;
+        if (lead) lead.name = cleanName;
+      }
+    }
+
+    if (!appItem.sim_id) {
+      if (body.bank_key !== undefined) {
+        const nextBank = String(body.bank_key).trim();
+        const partnerCfg = store.partner_parameters[nextBank] || store.partner_parameters.ams2;
+        appItem.bank_key = nextBank;
+        appItem.bank_name = partnerCfg?.name || nextBank;
+      }
+      if (body.plafond !== undefined && body.plafond !== "") {
+        appItem.plafond = Math.max(0, Math.round(Number(body.plafond) || 0));
+      }
+      if (body.tenor !== undefined && body.tenor !== "") {
+        appItem.tenor = Math.max(0, Math.round(Number(body.tenor) || 0));
+      }
+      if (body.dapem !== undefined && ["TASPEN", "ASABRI"].includes(String(body.dapem).toUpperCase())) {
+        appItem.dapem = String(body.dapem).toUpperCase();
+      }
+      if (body.debtor_type !== undefined) {
+        const dt = sanitizeCellValue(String(body.debtor_type || "").trim()).slice(0, 80);
+        if (dt) appItem.debtor_type = dt;
+      }
+    }
+
+    if (lead) {
+      if (body.nopen !== undefined) lead.nopen = sanitizeCellValue(String(body.nopen || "").trim()).slice(0, 60);
+      if (body.nip !== undefined) lead.nip = sanitizeCellValue(String(body.nip || "").trim()).slice(0, 60);
+      if (body.birth_date !== undefined) {
+        const bStr = String(body.birth_date || "").trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(bStr)) {
+          lead.birth_date = bStr;
+          const nextAge = computeAgeDetail(bStr).years;
+          if (nextAge > 0) lead.age = nextAge;
+        }
+      }
+      if (body.pension_salary !== undefined && body.pension_salary !== "") {
+        lead.pension_salary = Math.max(0, Math.round(Number(body.pension_salary) || 0));
+      }
+      if (body.city !== undefined && String(body.city).trim()) {
+        lead.city = formatCanonicalCity(String(body.city).trim(), lead.branch || appItem.branch);
+      }
+      if (body.phone !== undefined || body.mobile_phone !== undefined || body.telephone !== undefined) {
+        const contacts = resolveLeadContacts({
+          phone: body.phone ?? lead.phone ?? "",
+          mobile_phone: body.mobile_phone ?? body.phone ?? lead.mobile_phone ?? lead.phone ?? "",
+          telephone: body.telephone ?? lead.telephone ?? ""
+        });
+        if (contacts.phone) lead.phone = contacts.phone;
+        if (contacts.mobile_phone) lead.mobile_phone = contacts.mobile_phone;
+        if (body.telephone !== undefined) lead.telephone = contacts.telephone || "";
+      }
+      if (body.notes !== undefined) {
+        lead.notes = String(body.notes || "").trim();
+      }
+      lead.updated_at = nowIso;
+    }
+
+    if (body.draft_notes !== undefined) {
+      appItem.draft_notes = String(body.draft_notes || "").trim();
+    }
+
+    const markAsDraft = body.mark_as_draft !== false;
+    const directSm = isDirectSmApplication(store, appItem);
+    if (markAsDraft && appItem.pending?.type !== "revisi") {
+      appItem.is_draft = true;
+      appItem.pending = {
+        party: directSm ? "sales_manager" : "marketing",
+        type: "draft",
+        note: appItem.draft_notes || "Draft Pengajuan tersimpan sementara. Lanjutkan saat dokumen/data nasabah sudah lengkap."
+      };
+    }
+
+    appItem.updated_at = nowIso;
+    appItem.history.push({
+      id: `h-${crypto.randomUUID()}`,
+      action: "saved_draft",
+      note: `Menyimpan progres Draft Pengajuan${appItem.draft_notes ? ` (${appItem.draft_notes})` : ""}`,
+      user_name: req.user.name,
+      role: req.user.role,
+      at: nowIso
+    });
+    addAuditLog(req.user, "save_application_draft", appItem.app_no, `Menyimpan progres draft pengajuan ${appItem.app_no}`, req.ip);
+  });
+
+  res.json(serializeApplicationForUser(appItem, null, store));
 });
 
 app.get("/api/applications/:id", requireAuth, (req, res) => {
@@ -4856,8 +5689,12 @@ app.get("/api/applications/:id/documents-zip", requireAuth, requireRoles("super_
       fileBuf = Buffer.from(stored.data);
       fileName = stored.filename || doc.filename;
     } else if (!IS_PROD && doc.filename) {
-      const sim = store.simulations.find((s) => s.id === appItem.sim_id) || store.simulations[0];
-      fileBuf = generateSimulationPdfBuffer(sim);
+      const sim =
+        store.simulations.find((s) => s.id === appItem.sim_id && s.status !== "draft" && !s.result?.is_draft) ||
+        store.simulations.find((s) => s.status !== "draft" && !s.result?.is_draft);
+      if (sim) {
+        fileBuf = generateSimulationPdfBuffer(sim);
+      }
     }
 
     if (fileBuf && fileBuf.length > 0) {
@@ -4987,14 +5824,18 @@ app.get("/api/applications/:id/documents/:key", requireAuth, (req, res) => {
   }
   // Synthetic files belong only to the local demo, never production documents.
   if (!IS_PROD && doc.filename) {
-    const sim = store.simulations.find((s) => s.id === appItem.sim_id) || store.simulations[0];
-    const pdfBuf = generateSimulationPdfBuffer(sim);
-    const safeDocName = sanitizeSafeFilename(doc.filename, `${doc.key}.pdf`);
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `inline; filename="${safeDocName}"`);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
-    return res.send(pdfBuf);
+    const sim =
+      store.simulations.find((s) => s.id === appItem.sim_id && s.status !== "draft" && !s.result?.is_draft) ||
+      store.simulations.find((s) => s.status !== "draft" && !s.result?.is_draft);
+    if (sim) {
+      const pdfBuf = generateSimulationPdfBuffer(sim);
+      const safeDocName = sanitizeSafeFilename(doc.filename, `${doc.key}.pdf`);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `inline; filename="${safeDocName}"`);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      return res.send(pdfBuf);
+    }
   }
   if (isCorruptOrDummy) {
     return res.status(422).json({
@@ -5108,10 +5949,15 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
       (req.user.role === "marketing" || req.user.role === "sales_manager") &&
       appItem.stage !== "upload_dokumen" &&
       !["marketing", "sales_manager"].includes(appItem.pending?.party) &&
-      appItem.pending?.type !== "revisi"
+      !["revisi", "draft"].includes(appItem.pending?.type)
     ) {
       return res.status(403).json({
         detail: "Pengajuan sudah masuk tahap verifikasi bank dan tidak sedang menunggu pengajuan berkas."
+      });
+    }
+    if (!Number.isFinite(Number(appItem.plafond)) || Number(appItem.plafond) <= 0 || !Number.isFinite(Number(appItem.tenor)) || Number(appItem.tenor) <= 0) {
+      return res.status(400).json({
+        detail: "Tidak dapat mengajukan pemeriksaan: nominal Plafond dan Tenor pengajuan wajib dilengkapi terlebih dahulu."
       });
     }
     const unuploaded = (appItem.checklist || []).filter((d) => !d.filename || !getUploadedFile(documentFileId(appItem, d) || ""));
@@ -5124,6 +5970,13 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
     if (rejected.length > 0) {
       return res.status(400).json({
         detail: `Tidak dapat mengajukan pemeriksaan: terdapat ${rejected.length} dokumen berstatus ditolak yang perlu diperbaiki (${rejected.map((d) => d.label).join(", ")}).`
+      });
+    }
+  }
+  if (action === "forward" || action === "advance") {
+    if (appItem.is_draft === true || appItem.pending?.type === "draft") {
+      return res.status(400).json({
+        detail: "Pengajuan masih berstatus Draft Sementara dan belum diajukan pemeriksaan oleh Marketing/SM."
       });
     }
   }
@@ -5166,7 +6019,13 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
   const now = new Date().toISOString();
   withTransaction(() => {
     if (action === "submit") {
+      appItem.is_draft = false;
       appItem.pending = { party: "admin_ops", type: "pemeriksaan", note: note || "Menunggu pemeriksaan kelengkapan dokumen oleh Admin Operasional" };
+      const lead = appItem.lead_id ? store.leads.find((l) => l.id === appItem.lead_id) : null;
+      if (lead && !["berhasil", "gagal"].includes(lead.status)) {
+        lead.status = "proses";
+        lead.updated_at = now;
+      }
     } else if (action === "request_revision") {
       const revisionParty = isDirectSmApplication(store, appItem) ? "sales_manager" : "marketing";
       appItem.pending = { party: revisionParty, type: "revisi", note };

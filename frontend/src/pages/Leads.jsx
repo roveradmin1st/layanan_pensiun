@@ -57,6 +57,7 @@ import LeadContactCell, {
 } from "../components/leads/LeadContactDisplay";
 import CityDatabaseModal from "../components/leads/CityDatabaseModal";
 import AutoDistributeModal from "../components/leads/AutoDistributeModal";
+import ReferralLinkCard from "../components/leads/ReferralLinkCard";
 
 const ALL = "__all";
 
@@ -74,14 +75,25 @@ const FilterSelect = ({ value, onChange, placeholder, options, testid }) => (
   </Select>
 );
 
-function LeadRequestModal({ open, onOpenChange, requestMeta, onSaved }) {
+function LeadRequestModal({ open, onOpenChange, requestMeta, user, onSaved }) {
+  const isBsiOnly = String(user?.bank_scope || "").toLowerCase() === "bsi_only";
+  const maxQuota = Math.max(1, Math.min(5, Number(requestMeta?.remaining_today ?? 5)));
   const [count, setCount] = useState(5);
   const [segment, setSegment] = useState("all");
-  const [targetBank, setTargetBank] = useState("all");
+  const [targetBank, setTargetBank] = useState(isBsiOnly ? "bsi" : "all");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (open) {
+      setCount((prev) => Math.min(prev, maxQuota));
+      if (isBsiOnly) setTargetBank("bsi");
+    }
+  }, [open, maxQuota, isBsiOnly]);
+
   const canRequest = requestMeta?.can_request_today !== false;
+  const usedToday = Number(requestMeta?.used_today ?? requestMeta?.daily_quota_used ?? requestMeta?.today_approved_count ?? 0);
+  const dailyMax = Number(requestMeta?.daily_limit ?? requestMeta?.daily_quota_max ?? 5);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -140,9 +152,9 @@ function LeadRequestModal({ open, onOpenChange, requestMeta, onSaved }) {
                 Anda masih memiliki 1 permohonan aktif (<b>{requestMeta.pending_request.request_no}</b>) yang sedang berstatus <b>PENDING</b> menunggu persetujuan Admin Operasional.
               </p>
             )}
-            {requestMeta?.today_approved_count > 0 && !requestMeta?.pending_request && (
+            {usedToday >= dailyMax && !requestMeta?.pending_request && (
               <p>
-                Anda sudah mendapatkan alokasi <b>{requestMeta.today_approved_count} data prospek</b> untuk hari ini. Sesuai tata kelola kuota harian, permohonan data prospek berikutnya dapat diajukan kembali <b>besok hari</b>.
+                Kuota pengambilan &amp; permohonan data prospek Anda hari ini sudah terpakai <b>{usedToday}/{dailyMax} data</b> (gabungan Pilih Database Kota &amp; Permintaan Data). Kuota harian akan terbuka kembali <b>besok hari</b>.
               </p>
             )}
             {requestMeta?.untouched_leads_count > 15 && (
@@ -174,24 +186,30 @@ function LeadRequestModal({ open, onOpenChange, requestMeta, onSaved }) {
             </div>
             <div>
               <Label className="text-xs font-semibold text-slate-700">
-                Jumlah Data yang Diminta (Maks. 5 permohonan per hari)
+                Jumlah Data yang Diminta (Sisa Kuota Hari Ini: {maxQuota} dari {dailyMax} Data)
               </Label>
               <div className="mt-2 flex items-center gap-2">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setCount(n)}
-                    data-testid={`quota-select-${n}`}
-                    className={`flex-1 rounded-xl border py-2 text-xs font-bold transition ${
-                      count === n
-                        ? "border-[#351080] bg-[#351080] text-white shadow-sm"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {n} Data
-                  </button>
-                ))}
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const disabledN = n > maxQuota;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      disabled={disabledN}
+                      onClick={() => !disabledN && setCount(n)}
+                      data-testid={`quota-select-${n}`}
+                      className={`flex-1 rounded-xl border py-2 text-xs font-bold transition ${
+                        disabledN
+                          ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300"
+                          : count === n
+                          ? "border-[#351080] bg-[#351080] text-white shadow-sm"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {n} Data
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -212,16 +230,24 @@ function LeadRequestModal({ open, onOpenChange, requestMeta, onSaved }) {
             <div>
               <Label className="text-xs font-semibold text-slate-700">Preferensi Mitra Bank Target</Label>
               <select
-                value={targetBank}
+                value={isBsiOnly ? "bsi" : targetBank}
+                disabled={isBsiOnly}
                 onChange={(e) => setTargetBank(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800"
+                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 disabled:bg-slate-50"
                 data-testid="target-bank-select"
               >
-                <option value="all">Multi Mitra (Fleksibel / Sesuai Stok Terbaik)</option>
-                <option value="bsi">Bank Syariah Indonesia (BSI Pensiun Berkah &amp; Prapen)</option>
-                <option value="ams2">KSP AMS2 (Platinum / Reguler)</option>
-                <option value="bank_mestika">Bank Mestika (TBA-MSTK)</option>
-                <option value="bank_capital">Bank Capital (PS3)</option>
+                {isBsiOnly ? (
+                  <option value="bsi">Bank Syariah Indonesia (BSI Pensiun Berkah &amp; Prapen)</option>
+                ) : (
+                  <>
+                    <option value="all">Multi Mitra (Fleksibel / Sesuai Stok Terbaik)</option>
+                    <option value="bsi">Bank Syariah Indonesia (BSI Pensiun Berkah &amp; Prapen)</option>
+                    <option value="bank_bni">Bank BNI (Fleksi Pensiun &amp; Pra Purna)</option>
+                    <option value="ams2">KSP AMS2 (Platinum / Reguler)</option>
+                    <option value="bank_mestika">Bank Mestika (TBA-MSTK)</option>
+                    <option value="bank_capital">Bank Capital (PS3)</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -529,15 +555,128 @@ function AdminRequestsPanel({ requests, onRefresh, canApprove }) {
   );
 }
 
-export default function Leads() {
+function MarketingRequestsPanel({ requestMeta, onOpenRequestModal }) {
+  const items = requestMeta?.items || [];
+  const usedToday = Number(requestMeta?.used_today ?? requestMeta?.daily_quota_used ?? requestMeta?.today_approved_count ?? 0);
+  const dailyMax = Number(requestMeta?.daily_limit ?? requestMeta?.daily_quota_max ?? 5);
+  const remainingToday = Math.max(0, Number(requestMeta?.remaining_today ?? (dailyMax - usedToday)));
+  const canRequest = requestMeta?.can_request_today !== false;
+
+  return (
+    <div className="space-y-4" data-testid="marketing-requests-panel">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-display text-sm font-bold text-slate-900">
+              Permintaan Data Prospek Marketing
+            </h3>
+            <span className="rounded-full bg-[#351080]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#351080]">
+              Cabang {requestMeta?.user_branch || "-"}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500">
+            Kuota harian terpakai: <b>{usedToday}/{dailyMax} data</b> • Sisa kuota hari ini: <b>{remainingToday} data</b> • Stok cabang siap alokasi:{" "}
+            <b className="text-emerald-700">{requestMeta?.branch_stock?.total_unassigned ?? 0} data</b>
+          </p>
+        </div>
+        <CtaButton
+          type="button"
+          onClick={onOpenRequestModal}
+          className="h-10 shrink-0 text-xs"
+          data-testid="new-lead-request-btn"
+        >
+          <Send className="mr-2 h-4 w-4" />
+          {canRequest ? "Ajukan Permintaan Data Baru" : "Lihat Status Kuota Permintaan"}
+        </CtaButton>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <TableHead>No. Permohonan</TableHead>
+              <TableHead>Waktu Pengajuan</TableHead>
+              <TableHead>Jumlah Data</TableHead>
+              <TableHead>Segmen &amp; Mitra Bank</TableHead>
+              <TableHead>Catatan Anda</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Keterangan Admin Operasional</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {!items.length ? (
+              <TableRow>
+                <TableCell colSpan={7} className="py-10 text-center text-xs text-slate-400">
+                  Belum ada permohonan data yang diajukan. Klik &ldquo;Ajukan Permintaan Data Baru&rdquo; untuk meminta alokasi leads ke Admin Operasional.
+                </TableCell>
+              </TableRow>
+            ) : (
+              items.map((r) => {
+                const isPending = r.status === "PENDING";
+                const isApproved = r.status === "APPROVED";
+                return (
+                  <TableRow key={r.id} className="text-xs hover:bg-slate-50/80" data-testid={`marketing-request-row-${r.id}`}>
+                    <TableCell className="font-mono font-bold text-[#351080]">{r.request_no}</TableCell>
+                    <TableCell className="whitespace-nowrap text-slate-600">{fmtDateTime(r.created_at)}</TableCell>
+                    <TableCell className="font-bold text-slate-800">
+                      {r.requested_count} Data
+                      {isApproved && r.allocated_count ? (
+                        <span className="block text-[11px] text-emerald-600">({r.allocated_count} dialokasikan)</span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-slate-600">
+                      <span className="block font-medium">
+                        {r.target_segment === "prapen"
+                          ? "Prapensiun ASN"
+                          : r.target_segment === "pensiun"
+                          ? "Pensiunan Murni"
+                          : "Semua Segmen"}
+                      </span>
+                      <span className="text-[11px] text-slate-400">Bank: {r.target_bank || "all"}</span>
+                    </TableCell>
+                    <TableCell className="max-w-[200px] truncate text-slate-500" title={r.notes}>
+                      {r.notes || "-"}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          isPending
+                            ? "bg-amber-100 text-amber-800"
+                            : isApproved
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {isPending ? "PENDING" : isApproved ? "DISETUJUI" : "DITOLAK"}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-slate-600">
+                      {isPending
+                        ? "Menunggu otorisasi Admin Operasional"
+                        : r.admin_notes || (isApproved ? `Disetujui oleh ${r.processed_by_name || "Admin Ops"}` : "-")}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
+export default function Leads({ defaultTab = "leads" }) {
   const { user, refresh: refreshUser } = useAuth();
   const admin = isAdmin(user);
   const isCentral = user?.role === "super_admin" || user?.role === "admin_ops";
   const isSalesManager = user?.role === "sales_manager";
   const isMarketing = user?.role === "marketing";
 
-  const [activeTab, setActiveTab] = useState("leads"); // "leads" | "requests"
   const [sp] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() =>
+    defaultTab === "requests" || sp.get("tab") === "requests" ? "requests" : "leads"
+  );
   const [meta, setMeta] = useState({
     branches: [],
     cities: [],
@@ -548,13 +687,30 @@ export default function Leads() {
   });
   const [f, setF] = useState({
     q: "",
-    status: "",
+    status: sp.get("status") || "",
     branch: "",
     city: "",
     assigned: "",
     manager_id: "",
     follow_up: sp.get("follow_up") || ""
   });
+
+  useEffect(() => {
+    if (defaultTab === "requests" || sp.get("tab") === "requests") {
+      setActiveTab("requests");
+    } else if (defaultTab === "leads" && !sp.get("tab")) {
+      setActiveTab("leads");
+    }
+  }, [defaultTab, sp]);
+
+  useEffect(() => {
+    const urlStatus = sp.get("status") || "";
+    const urlFollowUp = sp.get("follow_up") || "";
+    setF((prev) => {
+      if (prev.status === urlStatus && prev.follow_up === urlFollowUp) return prev;
+      return { ...prev, status: urlStatus, follow_up: urlFollowUp };
+    });
+  }, [sp]);
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState([]);
@@ -655,6 +811,15 @@ export default function Leads() {
                   ? `Domisili: ${user.domicile_city} (${user.branch})`
                   : `Atur Kota Domisili (${user.branch || "Cabang"})`}
               </button>
+              <Button
+                variant="outline"
+                onClick={() => setReqModalOpen(true)}
+                className="h-9 border-[#351080] bg-[#351080]/5 text-xs font-bold text-[#351080] hover:bg-[#351080]/10"
+                data-testid="open-lead-request-button"
+              >
+                <Send className="mr-1.5 h-3.5 w-3.5" />
+                Permintaan Data Marketing
+              </Button>
               <CtaButton
                 onClick={() => setCityModalOpen(true)}
                 className="h-9 text-xs"
@@ -680,6 +845,10 @@ export default function Leads() {
         }
       />
 
+      {(isMarketing || isSalesManager) && (
+        <ReferralLinkCard user={user} compact />
+      )}
+
       {/* Marketing Banners */}
       {isMarketing && requestMeta?.pending_request && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 shadow-xs" data-testid="pending-request-banner">
@@ -698,9 +867,9 @@ export default function Leads() {
         </div>
       )}
 
-      {/* Tab Switcher for Admin & Sales Manager */}
-      {admin && (
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      {/* Tab Switcher for Admin, Sales Manager & Marketing */}
+      {(admin || isMarketing) && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
           <button
             onClick={() => setActiveTab("leads")}
             data-testid="tab-leads"
@@ -710,7 +879,13 @@ export default function Leads() {
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
-            <span>{isSalesManager ? "Daftar Leads Tim Saya" : "Daftar Seluruh Leads"}</span>
+            <span>
+              {isMarketing
+                ? "Daftar Leads Saya"
+                : isSalesManager
+                ? "Daftar Leads Tim Saya"
+                : "Daftar Seluruh Leads"}
+            </span>
             <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px]">
               {data?.total || 0}
             </span>
@@ -725,10 +900,17 @@ export default function Leads() {
             }`}
           >
             <Send className="h-4 w-4" />
-            <span>{isSalesManager ? "Permintaan Data Tim Saya" : "Permintaan Data Marketing"}</span>
-            {requestMeta?.pending_count > 0 && (
+            <span>
+              {isSalesManager ? "Permintaan Data Tim Saya" : "Permintaan Data Marketing"}
+            </span>
+            {admin && requestMeta?.pending_count > 0 && (
               <span className="rounded-full bg-red-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
                 {requestMeta.pending_count} Baru
+              </span>
+            )}
+            {isMarketing && requestMeta?.pending_request && (
+              <span className="rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                1 Pending
               </span>
             )}
           </button>
@@ -738,6 +920,11 @@ export default function Leads() {
       {/* Render Active Tab Content */}
       {admin && activeTab === "requests" ? (
         <AdminRequestsPanel requests={requestMeta?.items || []} onRefresh={load} canApprove={isCentral} />
+      ) : isMarketing && activeTab === "requests" ? (
+        <MarketingRequestsPanel
+          requestMeta={requestMeta}
+          onOpenRequestModal={() => setReqModalOpen(true)}
+        />
       ) : (
         <div className="lp-card overflow-hidden">
           {/* Filter Bar Responsif */}
@@ -867,9 +1054,15 @@ export default function Leads() {
                       {admin && (
                         <TableCell>
                           <span className="text-xs font-semibold text-slate-800">
-                            {l.assigned_name || <i className="text-slate-400 font-normal">Belum ditugaskan</i>}
+                            {l.assigned_name ? (
+                              l.assigned_name
+                            ) : l.owner_type === "sales_manager" && l.sales_manager_name ? (
+                              <span className="text-purple-800">Direct SM: {l.sales_manager_name}</span>
+                            ) : (
+                              <i className="text-slate-400 font-normal">Belum ditugaskan</i>
+                            )}
                           </span>
-                          {l.sales_manager_name && (
+                          {l.sales_manager_name && l.owner_type !== "sales_manager" && (
                             <span className="block text-[10px] font-medium text-purple-700" title={`SM: ${l.sales_manager_name}`}>
                               SM: {l.sales_manager_name}
                             </span>
@@ -898,7 +1091,16 @@ export default function Leads() {
                 subtitle={`${formatLeadContactInline(l)} • ${resolveLeadCityLabel(l) || l.branch || "-"}`}
                 badge={<StatusBadge status={l.status} />}
                 meta={[
-                  admin ? ["Marketing", l.assigned_name ? `${l.assigned_name}${l.sales_manager_name ? ` (SM: ${l.sales_manager_name})` : ""}` : "Belum ditugaskan"] : null,
+                  admin
+                    ? [
+                        "Marketing",
+                        l.assigned_name
+                          ? `${l.assigned_name}${l.sales_manager_name ? ` (SM: ${l.sales_manager_name})` : ""}`
+                          : l.owner_type === "sales_manager" && l.sales_manager_name
+                          ? `Direct SM: ${l.sales_manager_name}`
+                          : "Belum ditugaskan"
+                      ]
+                    : null,
                   ["Follow-up", fmtDate(l.follow_up_date)],
                   ["Sumber", l.source],
                   ["Gaji Pensiun", l.pension_salary ? rp(l.pension_salary) : null],
@@ -966,6 +1168,7 @@ export default function Leads() {
             open={reqModalOpen}
             onOpenChange={setReqModalOpen}
             requestMeta={requestMeta}
+            user={user}
             onSaved={load}
           />
           <LeadRequestHistoryDialog

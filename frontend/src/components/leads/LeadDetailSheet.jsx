@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Calculator, FileUp, FileText, Loader2, Phone, Smartphone, MapPin, Trash2 } from "lucide-react";
+import { Calculator, FileUp, FileText, Loader2, Phone, Smartphone, MapPin, Trash2, FileClock } from "lucide-react";
 import { api, errMsg, openFile } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { fmtDate, fmtDateTime, isAdmin, rp, STATUS } from "../../lib/format";
@@ -157,13 +157,29 @@ export default function LeadDetailSheet({ leadId, onClose, onChanged, marketers 
               <Info k="Tanggal Lahir" v={fmtDate(lead.birth_date)} />
               <Info k="Sumber" v={lead.source} />
               <Info k="Kota / Domisili" v={cityLabel} />
-              {admin && <Info k="Marketing" v={lead.assigned_name || "Belum ditugaskan"} />}
+              {admin && (
+                <Info
+                  k="Marketing"
+                  v={
+                    lead.assigned_name
+                      ? lead.assigned_name
+                      : lead.owner_type === "sales_manager" && lead.sales_manager_name
+                      ? `Direct SM (${lead.sales_manager_name})`
+                      : "Belum ditugaskan"
+                  }
+                />
+              )}
               {admin && !isSalesManager && <Info k="Sales Manager" v={lead.sales_manager_name || "Belum ditetapkan"} />}
             </div>
 
-            <Button asChild className="w-full bg-[#F28A19] hover:bg-[#DC7A0F]" data-testid="lead-simulate-button">
-              <Link to={`/kalkulator?lead=${lead.id}`}><Calculator className="mr-2 h-4 w-4" />Buat Simulasi Calc Platinum</Link>
-            </Button>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Button asChild className="w-full bg-[#F28A19] hover:bg-[#DC7A0F]" data-testid="lead-simulate-button">
+                <Link to={`/kalkulator?lead=${lead.id}`}><Calculator className="mr-2 h-4 w-4" />Buat Simulasi Calc Platinum</Link>
+              </Button>
+              <Button asChild variant="outline" className="w-full border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100" data-testid="lead-draft-app-button">
+                <Link to={`/progress?new_draft_lead=${lead.id}`}><FileClock className="mr-2 h-4 w-4" />Simpan Draft Pengajuan</Link>
+              </Button>
+            </div>
 
             {admin && (
               <div className="space-y-1.5"><Label>Tugaskan ke marketing</Label>

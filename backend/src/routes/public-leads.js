@@ -13,6 +13,13 @@ import { normalizeBranch, resolveBranchFromCityOrText } from "../config/branches
 import { parsePhone, sanitizeCellValue } from "../utils/lead-import-parser.js";
 import { todayWibIso } from "../utils/time-wib.js";
 import { normalizeClientIp } from "../security/login-limiter.js";
+import {
+  sanitizeReferralCode,
+  resolveUserReferralCode,
+  findActiveReferralOwner,
+  isDirectSmOwnedLead
+} from "../utils/referral.js";
+import { buildProtectedLeadSets, prependLeadSystemActivity } from "../engines/lead-distribution-engine.js";
 
 export const DEFAULT_PDP_CONSENT_VERSION = "UU-PDP-2026-v1";
 
@@ -264,61 +271,284 @@ export function createPublicLeadsRouter({
         }
       }
 
-      // 5. Transactional persistence & Anti-Customer Enumeration (Seam #2, #3, #4)
+      // Optional referral code (?ref=LP-XXXXXXXX): invalid/unknown codes gracefully fall back
+      // to normal branch pool capture so senior citizens are never blocked from submitting.
+      const cleanReferralCode =
+        typeof body.referral_code === "string" ? sanitizeReferralCode(body.referral_code) : "";
+
+      const isBsiBankIdentifier = (bankVal) => {
+        const k = String(bankVal || "").trim().toLowerCase();
+        return k === "bsi_prapen" || k === "bsi" || k.includes("bsi") || k.includes("syariah indonesia");
+      };
+      const isBsiScopedAccount = (user) => {
+        const sc = String(user?.bank_scope || "").trim().toLowerCase();
+        return sc === "bsi_only" || sc === "bsi" || sc === "bsi_prapen";
+      };
+
+      // 5. Transactional persistence, Referral Auto-Mapping & Anti-Customer Enumeration (Seam #2, #3, #4)
       withTransaction((store) => {
-        const isDuplicate = store.leads.some(
+        const now = new Date().toISOString();
+        const todayIso = todayWibIso();
+        const formattedNote = `[${institution} • ${pensionStatus}]${cleanNotes ? " " + cleanNotes : ""}`;
+
+        const refOwner = cleanReferralCode ? findActiveReferralOwner(store, cleanReferralCode) : null;
+        const canonicalRefCode = refOwner ? resolveUserReferralCode(refOwner) : "";
+        const ownerBranch = refOwner ? normalizeBranch(refOwner.branch) : "";
+        const effectiveReferralBranch =
+          ownerBranch && ownerBranch !== "PUSAT" && ownerBranch !== "PUSAT JAKARTA"
+            ? ownerBranch
+            : targetBranch;
+
+        const resolveReferralOwnership = (owner) => {
+          if (!owner) return null;
+          if (owner.role === "sales_manager") {
+            return {
+              owner_type: "sales_manager",
+              assigned_to: null,
+              assigned_name: null,
+              sales_manager_id: owner.id,
+              sales_manager_name: owner.name
+            };
+          }
+          const mgr = owner.manager_id
+            ? (store.users || []).find((u) => u.id === owner.manager_id && u.role === "sales_manager")
+            : null;
+          return {
+            owner_type: "marketing",
+            assigned_to: owner.id,
+            assigned_name: owner.name,
+            sales_manager_id: owner.manager_id || null,
+            sales_manager_name: mgr ? mgr.name : (owner.manager_name || null)
+          };
+        };
+
+        const existingLead = (store.leads || []).find(
           (l) =>
             l.phone === normalizedPhone ||
             l.mobile_phone === normalizedPhone ||
             l.telephone === normalizedPhone
         );
-        if (isDuplicate) {
+
+        // Case A: Standard public inquiry (no active referral owner) -> preserve 100% Seam #2/#3/#4 behavior
+        if (!refOwner) {
+          if (existingLead) {
+            addPublicAuditLog(
+              "public_lead_duplicate",
+              targetBranch,
+              `Inquiry publik duplikat diabaikan (${targetBranch})`,
+              req.ip
+            );
+            return;
+          }
+
+          store.leads.unshift({
+            id: `lead-web-${crypto.randomUUID()}`,
+            name: cleanName,
+            phone: normalizedPhone,
+            mobile_phone: normalizedPhone,
+            telephone: "",
+            nopen: "",
+            nip: "",
+            birth_date: null,
+            age: resolvedAge,
+            pension_salary: resolvedSalary,
+            city: cleanCity,
+            branch: targetBranch,
+            source: "Website Landing Page",
+            status: "baru",
+            follow_up_date: todayIso,
+            assigned_to: null,
+            assigned_name: null,
+            sales_manager_id: null,
+            sales_manager_name: null,
+            notes: formattedNote,
+            consent_at: now,
+            consent_version: cleanConsentVersion,
+            activities: [], // Seam #2: MUST be empty array for non-referral public leads
+            documents: [],
+            created_at: now,
+            updated_at: now
+          });
+
           addPublicAuditLog(
-            "public_lead_duplicate",
+            "public_lead_inquiry",
             targetBranch,
-            `Inquiry publik duplikat diabaikan (${targetBranch})`,
+            `Lead baru dari Website Landing Page (${cleanName} - ${targetBranch})`,
             req.ip
           );
           return;
         }
 
-        const now = new Date().toISOString();
-        const todayIso = todayWibIso();
-        const formattedNote = `[${institution} • ${pensionStatus}]${cleanNotes ? " " + cleanNotes : ""}`;
+        // Case B: Valid active Marketing / Sales Manager referral link
+        const ownership = resolveReferralOwnership(refOwner);
 
-        store.leads.unshift({
-          id: `lead-web-${crypto.randomUUID()}`,
-          name: cleanName,
-          phone: normalizedPhone,
-          mobile_phone: normalizedPhone,
-          telephone: "",
-          nopen: "",
-          nip: "",
-          birth_date: null,
-          age: resolvedAge,
-          pension_salary: resolvedSalary,
-          city: cleanCity,
-          branch: targetBranch,
-          source: "Website Landing Page",
-          status: "baru",
-          follow_up_date: todayIso,
-          assigned_to: null,
-          assigned_name: null,
-          sales_manager_id: null,
-          sales_manager_name: null,
-          notes: formattedNote,
-          consent_at: now,
-          consent_version: cleanConsentVersion,
-          activities: [], // Seam #2: MUST be empty array so untouchedCount (<= 1 post allocation) stays accurate
-          documents: [],
-          created_at: now,
-          updated_at: now
-        });
+        // Sub-case B1: Brand new customer phone -> create directly under referral owner as "Leads Tertarik"
+        if (!existingLead) {
+          const newReferralLead = {
+            id: `lead-web-${crypto.randomUUID()}`,
+            name: cleanName,
+            phone: normalizedPhone,
+            mobile_phone: normalizedPhone,
+            telephone: "",
+            nopen: "",
+            nip: "",
+            birth_date: null,
+            age: resolvedAge,
+            pension_salary: resolvedSalary,
+            city: cleanCity,
+            branch: effectiveReferralBranch,
+            source: "Referral Landing Page",
+            status: "tertarik",
+            follow_up_date: todayIso,
+            owner_type: ownership.owner_type,
+            assigned_to: ownership.assigned_to,
+            assigned_name: ownership.assigned_name,
+            sales_manager_id: ownership.sales_manager_id,
+            sales_manager_name: ownership.sales_manager_name,
+            referral_code: canonicalRefCode,
+            referred_by_id: refOwner.id,
+            referred_by_name: refOwner.name,
+            notes: `[Referral: ${refOwner.name} (${canonicalRefCode})] ${formattedNote}`.slice(0, 1800),
+            consent_at: now,
+            consent_version: cleanConsentVersion,
+            activities: [],
+            documents: [],
+            created_at: now,
+            updated_at: now
+          };
+          prependLeadSystemActivity(
+            newReferralLead,
+            "referral_inbound",
+            `Mendaftar mandiri melalui Link Referral ${refOwner.name} (${canonicalRefCode}) — masuk kategori Leads Tertarik`,
+            refOwner.name,
+            now
+          );
+          store.leads.unshift(newReferralLead);
 
+          addPublicAuditLog(
+            "public_lead_referral",
+            effectiveReferralBranch,
+            `Lead Referral baru (${cleanName}) terpetakan ke ${refOwner.name} [${canonicalRefCode}] (${effectiveReferralBranch})`,
+            req.ip
+          );
+          return;
+        }
+
+        // Sub-case B2: Existing lead is ALREADY owned by this exact referral owner -> upgrade to "tertarik" if still baru/follow_up
+        const isAlreadyOwnedByRefOwner =
+          (refOwner.role === "marketing" && existingLead.assigned_to === refOwner.id) ||
+          (refOwner.role === "sales_manager" &&
+            isDirectSmOwnedLead(existingLead) &&
+            existingLead.sales_manager_id === refOwner.id);
+
+        if (isAlreadyOwnedByRefOwner) {
+          if (existingLead.status === "baru" || existingLead.status === "follow_up") {
+            existingLead.status = "tertarik";
+          }
+          existingLead.follow_up_date = todayIso;
+          existingLead.consent_at = now;
+          existingLead.consent_version = cleanConsentVersion;
+          existingLead.referral_code = existingLead.referral_code || canonicalRefCode;
+          existingLead.referred_by_id = existingLead.referred_by_id || refOwner.id;
+          existingLead.referred_by_name = existingLead.referred_by_name || refOwner.name;
+          if (!existingLead.pension_salary && resolvedSalary > 0) {
+            existingLead.pension_salary = resolvedSalary;
+          }
+          const combinedNotes = existingLead.notes
+            ? `${existingLead.notes} | [Web Referral] ${formattedNote}`
+            : `[Web Referral] ${formattedNote}`;
+          existingLead.notes = combinedNotes.slice(0, 1800);
+          existingLead.updated_at = now;
+          prependLeadSystemActivity(
+            existingLead,
+            "referral_reengaged",
+            `Nasabah mengisi form konsultasi melalui Link Referral ${refOwner.name} (${canonicalRefCode})`,
+            refOwner.name,
+            now
+          );
+          addPublicAuditLog(
+            "public_lead_referral_reengaged",
+            effectiveReferralBranch,
+            `Lead eksisting milik ${refOwner.name} (${existingLead.name}) merespons via Link Referral [${canonicalRefCode}]`,
+            req.ip
+          );
+          return;
+        }
+
+        // Sub-case B3: Existing lead is UNASSIGNED in Pool -> Auto-Claim into referral owner if safe & non-conflicting
+        const isUnassignedPoolLead = !existingLead.assigned_to && !isDirectSmOwnedLead(existingLead);
+        if (isUnassignedPoolLead) {
+          const protectedSets = buildProtectedLeadSets(store);
+          const hasActivePipeline =
+            protectedSets.appLeadIds.has(existingLead.id) ||
+            protectedSets.claimLeadIds.has(existingLead.id) ||
+            protectedSets.approvedSimLeadIds.has(existingLead.id) ||
+            ["proses", "berhasil"].includes(existingLead.status);
+
+          // Respect Multi-SM queue ownership: do not pull from another SM's private queue
+          const expectedSmId =
+            refOwner.role === "sales_manager" ? refOwner.id : (refOwner.manager_id || null);
+          const lockedToAnotherSmQueue =
+            Boolean(existingLead.sales_manager_id) && existingLead.sales_manager_id !== expectedSmId;
+
+          // Respect bsi_only bank_scope isolation: never auto-claim a lead already tied to non-BSI sims/apps
+          let bsiIncompatible = false;
+          if (isBsiScopedAccount(refOwner)) {
+            if (existingLead.bank_key && !isBsiBankIdentifier(existingLead.bank_key)) {
+              bsiIncompatible = true;
+            }
+            const existingSims = (store.simulations || []).filter((s) => s.lead_id === existingLead.id);
+            if (existingSims.length > 0 && !existingSims.some((s) => isBsiBankIdentifier(s.bank_key || s.result?.bank_key))) {
+              bsiIncompatible = true;
+            }
+          }
+
+          if (!hasActivePipeline && !lockedToAnotherSmQueue && !bsiIncompatible) {
+            existingLead.owner_type = ownership.owner_type;
+            existingLead.assigned_to = ownership.assigned_to;
+            existingLead.assigned_name = ownership.assigned_name;
+            existingLead.sales_manager_id = ownership.sales_manager_id;
+            existingLead.sales_manager_name = ownership.sales_manager_name;
+            existingLead.branch = effectiveReferralBranch;
+            existingLead.status = "tertarik";
+            existingLead.source = "Referral Landing Page";
+            existingLead.follow_up_date = todayIso;
+            existingLead.referral_code = canonicalRefCode;
+            existingLead.referred_by_id = refOwner.id;
+            existingLead.referred_by_name = refOwner.name;
+            existingLead.consent_at = now;
+            existingLead.consent_version = cleanConsentVersion;
+            if (cleanCity) existingLead.city = cleanCity;
+            if (resolvedSalary > 0 && !existingLead.pension_salary) {
+              existingLead.pension_salary = resolvedSalary;
+            }
+            const combinedNotes = existingLead.notes
+              ? `[Referral: ${refOwner.name} (${canonicalRefCode})] ${formattedNote} | ${existingLead.notes}`
+              : `[Referral: ${refOwner.name} (${canonicalRefCode})] ${formattedNote}`;
+            existingLead.notes = combinedNotes.slice(0, 1800);
+            existingLead.updated_at = now;
+            prependLeadSystemActivity(
+              existingLead,
+              "referral_pool_claim",
+              `Diklaim otomatis dari Pool Unassigned melalui pendaftaran Link Referral ${refOwner.name} (${canonicalRefCode}) — masuk kategori Leads Tertarik`,
+              refOwner.name,
+              now
+            );
+            addPublicAuditLog(
+              "public_lead_referral_pool_claim",
+              effectiveReferralBranch,
+              `Lead Pool Unassigned (${existingLead.name}) terpetakan otomatis ke ${refOwner.name} via Link Referral [${canonicalRefCode}]`,
+              req.ip
+            );
+            return;
+          }
+        }
+
+        // Sub-case B4: Owned by another marketer/SM or already in active pipeline -> never hijack ownership
         addPublicAuditLog(
-          "public_lead_inquiry",
-          targetBranch,
-          `Lead baru dari Website Landing Page (${cleanName} - ${targetBranch})`,
+          "public_lead_referral_owned_elsewhere",
+          effectiveReferralBranch,
+          `Inquiry Link Referral [${canonicalRefCode}] diabaikan karena kontak sudah dikelola petugas lain`,
           req.ip
         );
       });

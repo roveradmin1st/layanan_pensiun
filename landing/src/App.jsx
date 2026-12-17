@@ -151,9 +151,40 @@ function readInitialUtmTag() {
   }
 }
 
+function sanitizePublicReferralCode(raw) {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{4,32}$/.test(cleaned) || !/[A-Z0-9]/.test(cleaned)) {
+    return "";
+  }
+  return cleaned;
+}
+
+function readInitialReferralCode() {
+  if (typeof window === "undefined") return "";
+  try {
+    const params = new URLSearchParams(window.location?.search || "");
+    const fromQuery = sanitizePublicReferralCode(params.get("ref") || params.get("referral") || "");
+    if (fromQuery) {
+      try {
+        window.sessionStorage?.setItem("lp_ref_code", fromQuery);
+      } catch {
+        // ignore storage restrictions
+      }
+      return fromQuery;
+    }
+    const fromSession = sanitizePublicReferralCode(window.sessionStorage?.getItem("lp_ref_code") || "");
+    return fromSession;
+  } catch {
+    return "";
+  }
+}
+
 export default function App() {
-  // Tangkap tag atribusi UTM sekali saat kunjungan pertama agar tetap utuh saat berpindah halaman
+  // Tangkap tag atribusi UTM & kode referral sekali saat kunjungan pertama agar tetap utuh saat berpindah halaman
   const [utmAttributionTag] = useState(() => readInitialUtmTag());
+  const [referralCode] = useState(() => readInitialReferralCode());
+  const [referralAdvisor, setReferralAdvisor] = useState(null);
   // Phase tracking untuk sinkronisasi widget Turnstile pada langkah form
   const [activePhase, setActivePhase] = useState("dialog");
   // Mode permintaan: 'simulasi' (dari kalkulator) vs 'konsultasi-cabang' (Menu 04 / Profil Perusahaan)
@@ -192,16 +223,27 @@ export default function App() {
   const turnstileSiteKey = buildTimeTurnstileKey || runtimeTurnstileKey;
 
   useEffect(() => {
-    if (buildTimeTurnstileKey) return undefined;
+    if (buildTimeTurnstileKey && !referralCode) return undefined;
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 5_000);
-    fetch("/api/public/config", { method: "GET", signal: controller.signal })
+    const configUrl = referralCode
+      ? `/api/public/config?ref=${encodeURIComponent(referralCode)}`
+      : "/api/public/config";
+    fetch(configUrl, { method: "GET", signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const dynamicKey =
           typeof data?.turnstile_site_key === "string" ? data.turnstile_site_key.trim() : "";
-        if (dynamicKey) {
+        if (!buildTimeTurnstileKey && dynamicKey) {
           setRuntimeTurnstileKey(dynamicKey);
+        }
+        if (data?.referral && typeof data.referral.advisor_name === "string") {
+          setReferralAdvisor({
+            code: data.referral.code || referralCode,
+            advisor_name: data.referral.advisor_name,
+            role_label: data.referral.role_label || "Konsultan Resmi",
+            branch: data.referral.branch || ""
+          });
         }
       })
       .catch(() => {
@@ -214,7 +256,7 @@ export default function App() {
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [buildTimeTurnstileKey]);
+  }, [buildTimeTurnstileKey, referralCode]);
 
   const activeGoal = useMemo(
     () => LOAN_GOALS.find((g) => g.id === selectedGoalId) || LOAN_GOALS[0],
@@ -600,7 +642,10 @@ export default function App() {
         `• Perkiraan Lebih Ringan (Take Over): ± ${formatRupiah(estimate.estimatedMonthlySaving)}/bln`
       );
     }
-    lines.push("", `Cek info resmi di: ${origin}`);
+    const shareTargetUrl = referralCode
+      ? `${origin}/?ref=${encodeURIComponent(referralCode)}`
+      : origin;
+    lines.push("", `Cek info resmi di: ${shareTargetUrl}`);
     return `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
   }, [
     pensionStatus,
@@ -612,7 +657,8 @@ export default function App() {
     estimate.installmentLow,
     estimate.installmentHigh,
     estimate.remainingSalary,
-    estimate.estimatedMonthlySaving
+    estimate.estimatedMonthlySaving,
+    referralCode
   ]);
 
   const handleLeadSubmit = async (e) => {
@@ -699,6 +745,10 @@ export default function App() {
       company_website: companyWebsite
     };
 
+    if (referralCode) {
+      payload.referral_code = referralCode;
+    }
+
     if (turnstileSiteKey && turnstileToken) {
       payload.turnstile_token = turnstileToken;
     }
@@ -730,7 +780,9 @@ export default function App() {
         summary: simulationSummary,
         remainingMonthly: formatRupiah(estimate.remainingSalary),
         city: trimmedCity.toUpperCase(),
-        isBranchOnly
+        isBranchOnly,
+        advisorName: referralAdvisor?.advisor_name || null,
+        advisorBranch: referralAdvisor?.branch || null
       });
       setName("");
       setPhone("");
@@ -811,6 +863,7 @@ export default function App() {
       submitSuccess={submitSuccess}
       setSubmitSuccess={setSubmitSuccess}
       onLeadSubmit={handleLeadSubmit}
+      referralAdvisor={referralAdvisor}
       turnstileSiteKey={turnstileSiteKey}
       turnstileContainerRef={turnstileContainerRef}
     />

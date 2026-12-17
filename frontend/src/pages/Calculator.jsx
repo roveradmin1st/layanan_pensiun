@@ -29,6 +29,7 @@ import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import CurrencyInput from "../components/calc/CurrencyInput";
 import ResultView from "../components/calc/ResultView";
 import { AiSummary, DownloadActions } from "../components/calc/SimExtras";
+import CalcDraftBar from "../components/calc/CalcDraftBar";
 import {
   Dialog,
   DialogContent,
@@ -976,6 +977,8 @@ export default function CalculatorPage() {
   const nav = useNavigate();
   const leadId = sp.get("lead");
   const bankParam = sp.get("bank");
+  const draftParam = sp.get("draft");
+  const [draftSim, setDraftSim] = useState(null);
 
   const detachLeadQueryParam = () => {
     if (!sp.has("lead")) return;
@@ -986,7 +989,7 @@ export default function CalculatorPage() {
   const [banks, setBanks] = useState([]);
   const [partnerParams, setPartnerParams] = useState(null);
   const [bankKey, setBankKey] = useState(bankParam || "bsi_prapen");
-  const [viewStage, setViewStage] = useState(leadId || bankParam ? "workspace" : "hub"); // "hub" | "transition" | "workspace"
+  const [viewStage, setViewStage] = useState(leadId || bankParam || draftParam ? "workspace" : "hub"); // "hub" | "transition" | "workspace"
   const [transitionBankKey, setTransitionBankKey] = useState("");
   const [dapem, setDapem] = useState("TASPEN");
   const [phone, setPhone] = useState("");
@@ -1258,6 +1261,27 @@ export default function CalculatorPage() {
   }, [user]);
 
   useEffect(() => {
+    if (!draftParam) return;
+    api.get(`/simulations/${draftParam}`).then(({ data }) => {
+      if (data?.status !== "draft") {
+        toast.info("Simulasi ini sudah difinalisasi dan tidak lagi berstatus draft.");
+        return;
+      }
+      const ui = data.input?._ui_draft || {};
+      setBankKey(ui.bankKey || data.bank_key || "bsi_prapen");
+      if (ui.d && typeof ui.d === "object") setD((p) => ({ ...p, ...ui.d }));
+      if (ui.tl !== undefined) setTl(String(ui.tl));
+      if (ui.mode) setMode(ui.mode);
+      if (ui.custom && typeof ui.custom === "object") setCustom((p) => ({ ...p, ...ui.custom }));
+      if (ui.phone) setPhone(String(ui.phone));
+      setDapem(ui.dapem || data.dapem || "TASPEN");
+      setDraftSim(data);
+      setViewStage("workspace");
+      toast.success(`Draft ${data.sim_no} dimuat. Lengkapi data lalu hitung simulasi final.`);
+    }).catch((err) => toast.error(errMsg(err)));
+  }, [draftParam]);
+
+  useEffect(() => {
     if (!leadId) return;
     api.get(`/leads/${leadId}`).then(({ data }) =>
       setD((p) => ({
@@ -1399,6 +1423,15 @@ export default function CalculatorPage() {
     try {
       const { data } = await api.post(`/simulations/${sim.id}/approve`, { phone: phone || null });
       toast.success(`Pengajuan ${data.app_no} dibuat. Lanjutkan upload dokumen.`);
+      nav(`/progress?app=${data.id}`);
+    } catch (err) { toast.error(errMsg(err)); } finally { setBusy(""); }
+  };
+
+  const approveAsDraft = async () => {
+    setBusy("approve");
+    try {
+      const { data } = await api.post(`/simulations/${sim.id}/approve`, { phone: phone || null, as_draft: true });
+      toast.success(`Draft Pengajuan ${data.app_no} tersimpan. Lengkapi dokumen saat data nasabah sudah lengkap.`);
       nav(`/progress?app=${data.id}`);
     } catch (err) { toast.error(errMsg(err)); } finally { setBusy(""); }
   };
@@ -2103,8 +2136,10 @@ export default function CalculatorPage() {
     try {
       const inputs = payload();
       if (isBniFleksi) inputs.expected_bni_policy_revision = res?.bni_policy_revision;
+      if (draftSim?.id) inputs.draft_id = draftSim.id;
       const { data } = await api.post("/simulations", inputs);
       setSim(data);
+      setDraftSim(null);
       toast.success(`Simulasi ${data.sim_no} tersimpan`);
     } catch (err) { toast.error(errMsg(err)); } finally { setBusy(""); }
   };
@@ -2368,6 +2403,18 @@ export default function CalculatorPage() {
             </div>
           )}
         </section>
+      )}
+
+      {viewStage === "workspace" && bank && !sim && (
+        <CalcDraftBar
+          draftId={draftSim?.id || null}
+          draftNo={draftSim?.sim_no || ""}
+          leadId={leadId}
+          uiState={{ bankKey, dapem, d, tl, mode, custom, phone }}
+          buildPayload={payload}
+          onSaved={(saved) => setDraftSim(saved)}
+          onDiscard={() => setDraftSim(null)}
+        />
       )}
 
       {viewStage === "workspace" && bank && isCapital && (
@@ -6224,6 +6271,7 @@ export default function CalculatorPage() {
                             )}
                             <div className="mt-3 flex flex-wrap gap-2">
                               <Button onClick={approve} disabled={busy === "approve"} className="bg-[#078D67] hover:bg-[#067556]" data-testid="approve-sim-button">Setujui Simulasi &amp; Lanjut Pengajuan</Button>
+                              <Button variant="outline" onClick={approveAsDraft} disabled={busy === "approve"} className="border-amber-300 text-amber-800" data-testid="approve-sim-draft-button">Simpan Pengajuan sebagai Draft</Button>
                               <Button variant="outline" onClick={cancel} className="text-red-600" data-testid="cancel-sim-button">Batalkan Pengajuan</Button>
                             </div>
                           </>
@@ -6380,6 +6428,15 @@ export default function CalculatorPage() {
                             data-testid="approve-sim-button"
                           >
                             Setujui Simulasi &amp; Lanjut Pengajuan
+                          </Button>
+                          <Button
+                            variant="outline"
+                            onClick={approveAsDraft}
+                            disabled={busy === "approve"}
+                            className="border-amber-300 font-bold text-amber-800 hover:bg-amber-50"
+                            data-testid="approve-sim-draft-button"
+                          >
+                            Simpan Pengajuan sebagai Draft
                           </Button>
                           <Button
                             variant="outline"

@@ -288,6 +288,7 @@ export default function GameIntro({
   submitSuccess,
   setSubmitSuccess,
   onLeadSubmit,
+  referralAdvisor,
   turnstileSiteKey,
   turnstileContainerRef
 }) {
@@ -2189,13 +2190,29 @@ export default function GameIntro({
                               Terima kasih, Bapak/Ibu {submitSuccess.visitorName}
                             </div>
                             <p className="mt-0.5 text-[14px] leading-[1.6] text-[#17223B]/75">
-                              Permohonan Anda sudah masuk ke{" "}
-                              <strong className="text-[#351080]">
-                                {submitSuccess.city === "PUSAT JAKARTA"
-                                  ? "KANTOR PUSAT JAKARTA"
-                                  : `CABANG ${submitSuccess.city}`}
-                              </strong>
-                              . Petugas kami akan segera menghubungi Bapak/Ibu.
+                              {submitSuccess.advisorName ? (
+                                <>
+                                  Permohonan Bapak/Ibu sudah diteruskan langsung ke Konsultan Pendamping Resmi{" "}
+                                  <strong className="text-[#351080]">{submitSuccess.advisorName}</strong>
+                                  {submitSuccess.advisorBranch ? (
+                                    <>
+                                      {" "}
+                                      (Cabang <strong className="text-[#351080]">{submitSuccess.advisorBranch}</strong>)
+                                    </>
+                                  ) : null}
+                                  . Konsultan kami akan segera menghubungi Bapak/Ibu.
+                                </>
+                              ) : (
+                                <>
+                                  Permohonan Anda sudah masuk ke{" "}
+                                  <strong className="text-[#351080]">
+                                    {submitSuccess.city === "PUSAT JAKARTA"
+                                      ? "KANTOR PUSAT JAKARTA"
+                                      : `CABANG ${submitSuccess.city}`}
+                                  </strong>
+                                  . Petugas kami akan segera menghubungi Bapak/Ibu.
+                                </>
+                              )}
                             </p>
                           </div>
                         </div>
@@ -2225,6 +2242,26 @@ export default function GameIntro({
                         data-testid="public-lead-form"
                         className="space-y-3.5"
                       >
+                        {referralAdvisor && (
+                          <div
+                            data-testid="public-referral-advisor-badge"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#078D67]/30 bg-[#078D67]/8 px-3.5 py-2.5 text-[13px] text-[#17223B]"
+                          >
+                            <div>
+                              <span className="block text-[11px] font-bold uppercase tracking-wider text-[#078D67]">
+                                Konsultan Pendamping Resmi Anda
+                              </span>
+                              <span className="font-bold text-[#17223B]">
+                                {referralAdvisor.advisor_name}
+                              </span>
+                              {referralAdvisor.branch && (
+                                <span className="text-[#475569]"> • Cabang {referralAdvisor.branch}</span>
+                              )}
+                            </div>
+                            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#078D67]" />
+                          </div>
+                        )}
+
                         {submitError && (
                           <div
                             role="alert"

@@ -146,6 +146,7 @@ export default function App() {
               <Route element={<Protected><AppLayout /></Protected>}>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/leads" element={<Leads />} />
+                <Route path="/permintaan-data" element={<Leads defaultTab="requests" />} />
                 <Route path="/impor" element={<Protected admin><ImportLeads /></Protected>} />
                 <Route path="/kalkulator" element={<CalculatorPage />} />
                 <Route path="/kalkulator/bsi-pensiun-validasi" element={<PensionValidation />} />

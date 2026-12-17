@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet,
+  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet, Send,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { Logo, Copyright } from "../brand/Logo";
@@ -13,6 +13,7 @@ import InstallAppButton from "../pwa/InstallAppButton";
 const NAV = [
   { to: "/dashboard", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
   { to: "/leads", label: "Database Leads", shortLabel: "Leads", icon: Users },
+  { to: "/permintaan-data", label: "Permintaan Data Marketing", shortLabel: "Permintaan", icon: Send },
   { to: "/impor", label: "Impor Leads", shortLabel: "Impor", icon: Upload, admin: true },
   { to: "/kalkulator", label: "Simulasi Mitra Bank", shortLabel: "Simulasi", icon: Calculator },
   { to: "/simulasi", label: "Riwayat Simulasi", shortLabel: "Riwayat", icon: History },

@@ -12,13 +12,17 @@ import {
   formatCanonicalCity,
   doCitiesMatch
 } from "../config/branches.js";
+import { isDirectSmOwnedLead } from "../utils/referral.js";
 
 export const SYSTEM_ACTIVITY_TYPES = new Set([
   "system",
   "system_allocation",
   "self_city_claim",
   "system_recall",
-  "system_autodist"
+  "system_autodist",
+  "referral_inbound",
+  "referral_pool_claim",
+  "referral_reengaged"
 ]);
 
 const MAX_SYSTEM_ACTIVITIES_PER_LEAD = 12;
@@ -144,6 +148,7 @@ export function buildWorkforceProductivity(
         active_leads: 0,
         untouched_baru: 0,
         stalled_untouched_baru: 0,
+        tertarik_leads: 0,
         followup_leads: 0,
         total_assigned: 0,
         simulations_count: 0,
@@ -169,6 +174,7 @@ export function buildWorkforceProductivity(
         team_count: 0,
         productive_team_count: 0,
         sm_queue_leads: 0,
+        direct_leads_count: 0,
         team_active_leads: 0,
         direct_apps_count: 0,
         team_booking_count: 0,
@@ -184,7 +190,7 @@ export function buildWorkforceProductivity(
     if (l.assigned_to && mktStats.has(l.assigned_to)) {
       const st = mktStats.get(l.assigned_to);
       st.total_assigned += 1;
-      if (["baru", "follow_up", "proses"].includes(l.status)) {
+      if (["baru", "tertarik", "follow_up", "proses"].includes(l.status)) {
         st.active_leads += 1;
       }
       if (l.status === "baru" && !hasRealFollowUpActivity(l)) {
@@ -192,6 +198,9 @@ export function buildWorkforceProductivity(
         if (getLeadIdleDays(l, nowMs) >= 2) {
           st.stalled_untouched_baru += 1;
         }
+      }
+      if (l.status === "tertarik") {
+        st.tertarik_leads += 1;
       }
       if (l.status === "follow_up") {
         st.followup_leads += 1;
@@ -206,11 +215,16 @@ export function buildWorkforceProductivity(
         }
       }
     } else if (!l.assigned_to && l.sales_manager_id && smStats.has(l.sales_manager_id)) {
-      smStats.get(l.sales_manager_id).sm_queue_leads += 1;
+      if (isDirectSmOwnedLead(l)) {
+        smStats.get(l.sales_manager_id).direct_leads_count += 1;
+      } else {
+        smStats.get(l.sales_manager_id).sm_queue_leads += 1;
+      }
     }
   }
 
   for (const s of sims) {
+    if (s.status === "draft") continue;
     const ownerId = s.marketing_id || s.created_by;
     if (ownerId && mktStats.has(ownerId)) {
       const st = mktStats.get(ownerId);
@@ -223,7 +237,7 @@ export function buildWorkforceProductivity(
   }
 
   for (const a of apps) {
-    if (a.rejected) continue;
+    if (a.rejected || a.is_draft === true) continue;
     const isDirectSm = isDirectSmApplicationFn(store, a);
     if (isDirectSm) {
       if (a.sales_manager_id && smStats.has(a.sales_manager_id)) {
@@ -329,6 +343,8 @@ export function buildWorkforceProductivity(
   };
 }
 
+export const MIN_TERTARIK_RECALL_IDLE_DAYS = 14;
+
 export function selectRecallCandidates(
   store,
   {
@@ -337,6 +353,7 @@ export function selectRecallCandidates(
     source_scope = "unproductive_only", // "unproductive_only" | "all_assigned" | "specific_users"
     user_ids = [],
     include_stalled_followup = false,
+    include_stalled_tertarik = false,
     min_idle_days = 0,
     nowMs = Date.now(),
     workforce = null
@@ -372,17 +389,35 @@ export function selectRecallCandidates(
       continue;
     }
 
-    // 2. Cek Status Lead (Hanya 'baru' atau opsional 'follow_up' yang macet)
-    if (lead.status === "follow_up") {
+    // 2. Cek Status Lead & Perlindungan Khusus 'Leads Tertarik' (Referral)
+    const idleDays = getLeadIdleDays(lead, nowMs);
+    if (lead.status === "tertarik") {
+      if (!include_stalled_tertarik) {
+        protectedSkippedCount += 1;
+        protectedReasons.leads_tertarik_referral = (protectedReasons.leads_tertarik_referral || 0) + 1;
+        continue;
+      }
+      const requiredTertarikIdle = Math.max(MIN_TERTARIK_RECALL_IDLE_DAYS, Number(min_idle_days) || 0);
+      if (idleDays < requiredTertarikIdle) {
+        protectedSkippedCount += 1;
+        protectedReasons.tertarik_belum_14_hari = (protectedReasons.tertarik_belum_14_hari || 0) + 1;
+        continue;
+      }
+    } else if (lead.status === "follow_up") {
       if (!include_stalled_followup) continue;
-    } else if (lead.status !== "baru") {
+      if (min_idle_days > 0 && idleDays < min_idle_days) continue;
+    } else if (lead.status === "baru") {
+      if (isDirectSmOwnedLead(lead) && !include_stalled_tertarik) {
+        protectedSkippedCount += 1;
+        protectedReasons.milik_langsung_sm = (protectedReasons.milik_langsung_sm || 0) + 1;
+        continue;
+      }
+      if (min_idle_days > 0 && idleDays < min_idle_days) continue;
+    } else {
       continue;
     }
 
-    // 3. Cek Durasi Mengendap (Idle Days)
-    const idleDays = getLeadIdleDays(lead, nowMs);
-    if (min_idle_days > 0 && idleDays < min_idle_days) continue;
-    // Jika status 'baru' namun sudah ada aktivitas nyata hari ini dan min_idle_days === 0,
+    // 3. Jika status 'baru' namun sudah ada aktivitas nyata hari ini dan min_idle_days === 0,
     // pada mode unproductive_only hanya tarik yang benar-benar belum ditindaklanjuti atau macet
     if (
       source_scope === "unproductive_only" &&
@@ -440,6 +475,7 @@ export function planOrExecuteRecall(
     source_scope = "unproductive_only",
     user_ids = [],
     include_stalled_followup = false,
+    include_stalled_tertarik = false,
     min_idle_days = 0,
     actorName = "Admin Operasional",
     now = new Date()
@@ -454,6 +490,7 @@ export function planOrExecuteRecall(
     source_scope,
     user_ids,
     include_stalled_followup,
+    include_stalled_tertarik,
     min_idle_days,
     nowMs,
     workforce: wf
@@ -481,7 +518,8 @@ export function planOrExecuteRecall(
       lead.assigned_name = null;
       lead.sales_manager_id = null;
       lead.sales_manager_name = null;
-      if (lead.status === "follow_up") {
+      delete lead.owner_type;
+      if (lead.status === "follow_up" || lead.status === "tertarik") {
         lead.status = "baru";
       }
       lead.updated_at = nowIso;
@@ -545,6 +583,7 @@ export function planOrExecuteAutoDistribute(
     recall_first = false,
     recall_scope = "unproductive_only",
     include_stalled_followup = false,
+    include_stalled_tertarik = false,
     min_idle_days = 0,
     target_mode = "smart_auto", // "smart_auto" | "selected_targets"
     target_ids = [],
@@ -577,6 +616,7 @@ export function planOrExecuteAutoDistribute(
       city,
       source_scope: recall_scope,
       include_stalled_followup,
+      include_stalled_tertarik,
       min_idle_days,
       nowMs,
       workforce: wf
@@ -597,7 +637,8 @@ export function planOrExecuteAutoDistribute(
         lead.assigned_name = null;
         lead.sales_manager_id = null;
         lead.sales_manager_name = null;
-        if (lead.status === "follow_up") lead.status = "baru";
+        delete lead.owner_type;
+        if (lead.status === "follow_up" || lead.status === "tertarik") lead.status = "baru";
         lead.updated_at = nowIso;
       }
     }

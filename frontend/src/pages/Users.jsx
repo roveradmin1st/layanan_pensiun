@@ -254,7 +254,17 @@ export default function UsersPage() {
             <TableBody>
               {list.map((u) => (
                 <TableRow key={u.id} data-testid={`user-row-${u.id}`}>
-                  <TableCell className="font-semibold text-[#17223B]">{u.name}</TableCell>
+                  <TableCell className="font-semibold text-[#17223B]">
+                    <span>{u.name}</span>
+                    {u.referral_code && (
+                      <span
+                        className="mt-0.5 block font-mono text-[10px] font-semibold text-sky-700"
+                        data-testid={`user-referral-${u.id}`}
+                      >
+                        Ref: {u.referral_code}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-slate-600">{u.email}</TableCell>
                   <TableCell>
                     <span className="rounded-md bg-[#5720B8]/10 px-2 py-0.5 text-xs font-semibold text-[#5720B8]">
@@ -333,6 +343,7 @@ export default function UsersPage() {
               meta={[
                 u.branch || "PUSAT",
                 u.domicile_city ? `Domisili: ${u.domicile_city}` : null,
+                u.referral_code ? `Ref: ${u.referral_code}` : null,
                 u.bank_scope === "bsi_only" ? "Khusus BSI" : "Semua Bank",
                 u.role === "marketing" && u.manager_name ? `SM: ${u.manager_name}` : null,
                 u.role === "sales_manager" && u.team_count !== undefined ? `${u.team_count} Marketing` : null,

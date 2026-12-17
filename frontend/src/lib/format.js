@@ -25,6 +25,7 @@ export const ddmmyyyyToIso = (s) => {
 
 export const STATUS = {
   baru: { label: "Baru", cls: "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200" },
+  tertarik: { label: "Leads Tertarik", cls: "bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200" },
   follow_up: { label: "Follow-up", cls: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200" },
   proses: { label: "Dalam Proses", cls: "bg-indigo-50 text-indigo-800 ring-1 ring-inset ring-indigo-200" },
   berhasil: { label: "Berhasil", cls: "bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200" },

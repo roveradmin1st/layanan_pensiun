@@ -454,7 +454,32 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
 
 ---
 
-## 16. Migrasi Darurat Produksi ke Hostinger VPS KVM 2 & Penyiapan Alat DRP (17 Desember 2026 — Branch Ops `ops/hostinger-migration-20261217`)
+## 16. Implementasi MoM Tim Nias — Akses Permintaan Data Marketing, Save as Draft Dua Lapis, & Referral Link Landing Page (8 Desember 2026 — Branch `feat/mom-nias-requests-draft-referral-20261208`)
+
+**Basis Kode & Worktree Terisolasi:** Dibangun bersih di `.ops-private/worktree-mom-nias-20261208` di atas commit `70f6d04` (`ops/hostinger-migration-20261217` ← `a9e029f`). Tidak menambah top-level collection baru pada SQLite (kontrak data `lp-production-20261109-v1` tetap 100% terjaga, *cold boot* `NODE_ENV=production` tetap *read-only*).
+
+### A. Lingkup Perubahan & 10 Pengaman Konflik Logika Lintas Codebase
+1. **Menu & Akses "Permintaan Data Marketing" untuk Akun Marketing (`server.js`, `App.js`, `AppLayout.jsx`, `Leads.jsx`, `Dashboard.jsx`):**
+   - Menambahkan menu navigasi langsung **Permintaan Data Marketing** (`/permintaan-data`), tab **Permintaan Data Marketing** beserta `MarketingRequestsPanel`, dan tombol **Permintaan Data Marketing** di halaman `/leads` bagi akun `marketing`.
+   - Menyatukan kuota harian (`getMarketingDailyQuotaState`) antara **Pilih Database Kota** (`POST /api/leads/claim-by-city`) dan **Permintaan Data Marketing** (`POST /api/lead-requests` + reservasi status `PENDING`) maksimal **5 data/hari WIB** (mencegah celah 5+5=10), mendukung `bank_bni`, serta menjaga paritas `bsi_only` (usia `<= 70` & isolasi bank non-BSI) dan mengecualikan lead *Direct SM*.
+2. **Fitur "Save as Draft" Dua Lapis End-to-End (`server.js`, `CalcDraftBar.jsx`, `Calculator.jsx`, `Simulations.jsx`, `Progress.jsx`, `LeadDetailSheet.jsx`):**
+   - **Lapis 1 (Kalkulator Simulasi):** `POST/PATCH/DELETE /api/simulations/draft` (disimpan di `store.simulations` dengan `status: "draft"`, `sim_no: DRF-...`, sanitasi `_ui_draft` anti *prototype-pollution* & batas 16 KB, stub `result` aman agar tidak merusak render, ditolak `HTTP 400` pada `/pdf`, `/png`, `/ai-summary`, `/approve`, dikeluarkan dari `total_simulations` & skor produktivitas, serta *in-place upgrade* `DRF-` → `SIM-` saat difinalisasi via `draft_id`).
+   - **Lapis 2 (Form Pengajuan Berkas):** `POST /api/applications/draft`, `PATCH /api/applications/:id/draft`, dan `{ as_draft: true }` pada `POST /api/simulations/:id/approve` (disimpan di `store.applications` dengan `is_draft: true`, `pending.type: "draft"`, filter `stage=draft`, form edit data nasabah/pengajuan + catatan draft di `AppDetail`, dikeluarkan dari `pipeline_value` & skor produktivitas hingga `submit`, **terlindungi 100%** dari Recall lewat `buildProtectedLeadSets`, diblokir dari `forward`/`advance` sebelum `submit`, dan mewajibkan plafond/tenor > 0 + 8 berkas PDF lengkap saat `submit`).
+3. **Referral Link Landing Page & Kategori "Leads Tertarik" (`referral.js`, `public-leads.js`, `server.js`, `lead-distribution-engine.js`, `ReferralLinkCard.jsx`, `AutoDistributeModal.jsx`, `Users.jsx`, `landing/src/App.jsx`, `landing/src/components/GameIntro.jsx`):**
+   - Kode referral deterministik (`LP-XXXXXXXX` dari `user.id`, tanpa mutasi DB *cold boot*) aktif bagi **`marketing`** dan **`sales_manager`** melalui kartu **Link Referral Landing Page Saya** (`https://layananpensiunan.id/?ref=<CODE>` + 1-klik Salin & Bagikan WA).
+   - Landing page menangkap `?ref=` (persisten di `sessionStorage`), memanggil `GET /api/public/config?ref=<CODE>` (tanpa perubahan konfigurasi Nginx), menampilkan badge **Konsultan Pendamping Resmi**, dan mengirim `referral_code` pada `POST /api/public/leads` sambil menjaga 100% respons publik `PUBLIC_LEAD_SUCCESS_RESPONSE` dan isolasi bundle publik (`landing/dist` bebas path API internal).
+   - Lead dari referral otomatis ter-mapping ke pemilik link dengan status **`tertarik` ("Leads Tertarik")**, mendukung **Direct SM (`owner_type: "sales_manager"`)** yang terisolasi dari pool bawahan, **Auto-Claim** bila nomor HP ada di *unassigned pool*, **Anti-Hijack** bila sudah dimiliki petugas lain/pipeline aktif, dan **Proteksi Recall** (kebal recall standar; hanya dapat ditarik jika Admin Pusat mencentang `include_stalled_tertarik` DAN idle tanpa follow-up **`>= 14 hari`**).
+
+### B. Bukti Verifikasi Lokal (8 & 17 Desember 2026)
+- **Full Backend Test Suite (`npm --prefix backend test`, 19 berkas termasuk `tests/mom-nias-requests-draft-referral.test.mjs` & `tests/public-landing-leads.test.mjs`):** **118/118 pengujian LULUS 100%** (`0` gagal).
+- **Suite Keamanan & RBAC HTTP (`backend/tests/security-and-api.test.mjs` pada sandbox disposable):** **LULUS 100%** (5/5 tahap).
+- **Build Produksi (`VITE_BACKEND_URL=""`):** `frontend/` (`2606` modul) & `landing/` (`1584` modul) **LULUS 100%** tanpa error.
+- **Playwright Browser Smoke (`node ops/browser-smoke.mjs`):** **BROWSER PASSED** (termasuk login produksi, review dokumen, klaim PAID, dan mobile `390×844` `AutoDistributeModal`).
+- **Playwright E2E Fitur MoM Tim Nias (disposable production server + static/proxy `landing/dist`):** **8/8 cek LULUS**.
+
+---
+
+## 17. Migrasi Darurat Produksi ke Hostinger VPS KVM 2 & Penyiapan Alat DRP (17 Desember 2026 — Branch Ops `ops/hostinger-migration-20261217`)
 
 **Latar Belakang Insiden:** Sejak Senin, 14 Desember 2026 pukul 06:45 WIB hingga Kamis, 17 Desember 2026 siang, infrastruktur lama Biznet Gio (`139.190.106.136`) terdampak gangguan besar (*ransomware outage*) yang membekukan I/O disk VM (`Nginx 504` & `SSH banner exchange timeout`) serta mengunci akses Google SSO portal domain. Atas keputusan CEO & pemilik, produksi dimigrasikan ke **Hostinger VPS KVM 2** yang independen (`AS47583`).
 
@@ -463,20 +488,12 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
   - **FQDN Publik Aktif (HTTPS TLS Let's Encrypt):** `https://srv2284314.hstgr.cloud/` (berlaku s.d. `2027-03-17`, `snap.certbot.renew.timer` aktif, HSTS `max-age=63072000`, HTTP/2).
   - **IPv4 / IPv6 Dedicated:** `189.30.161.236` / `2a02:4780:59:2fb6::1` (Ubuntu `24.04.5 LTS`, 2 vCPU AMD EPYC, `7,8 GiB` RAM, `93,44 GiB` ruang disk bebas dari `96 GiB` NVMe).
   - **Vhost Publik Terisolasi (`layananpensiunan.id` & `www.layananpensiunan.id`):** Sudah siap di `/etc/nginx/sites-enabled/layanan-pensiunan-public` (`X-LP-Surface: public-landing`, hanya mengizinkan `POST /api/public/leads` & `GET /api/public/config`, menolak `/api/*` lain dengan `404`).
-- **Receipt Rilis & Proses Aktif (`lp-release status` — `op-bootstrap-1797486847-1a600fba`):**
-  - `status`: **`active_verified`** (`alignment: aligned`, `controller_version: 1.2.0`)
-  - `active_commit`: **`a9e029fb1c8eb296c187aa7250a92af607e1a52b`** (`origin/fix/autodist-mobile-ux-20261205`, tervalidasi CI GitHub Actions Run [#47477209275](https://github.com/roveradmin1st/layanan_pensiun/actions/runs/47477209275) + teruji ulang di Ubuntu 24.04 Hostinger: `115/115` tes backend & `10/10` tes Python `ops` lulus).
-  - `pm2_process`: **`PID 10790`**, user **`lpapp`** (`UID 999`), tepat `1` instance `fork_mode` pada **`127.0.0.1:4000`**, `cwd` & `/srv/layanan-pensiunan/current` mengarah ke `/srv/layanan-pensiunan/releases/layanan-pensiunan-a9e029fb1c8eb296c187aa7250a92af607e1a52b-production/backend` (`Node v24.22.2`).
+- **Receipt Rilis Awal Hostinger (`lp-release status` — `op-bootstrap-1797486847-1a600fba`):**
+  - `status`: **`active_verified`** (`alignment: aligned`, `controller_version: 1.2.0`), `active_commit`: **`a9e029fb1c8eb296c187aa7250a92af607e1a52b`**, `PID 10790` user `lpapp` (`1` fork `127.0.0.1:4000`, `Node v24.22.2`).
 - **Database Produksi & Pemeriksaan Kesehatan (`18/18 server_doctor.py` LULUS):**
-  - Dipulihkan dari arsip offsite terenkripsi `layanan-pensiunan-20261122T130851Z-a4ec2f9f.sqlite.gpg` (`SHA-256: 4340328d724f5fe5cebcfc9a221c909b3e75dc744d1f3b09f8b34bea80d47e3f`) secara interaktif oleh pemilik tanpa eksposur passphrase.
-  - `/srv/layanan-pensiunan/shared/data/enterprise.sqlite`: `integrity: ok`, `production_format: lp-production-20261109-v1`, mode `0600` milik `lpapp:lpapp`, `28` akun aktif (`2` Super Admin, `0` hash default/lemah), **`38` users, `287` leads, `149` simulations, `6` applications, `16` files**.
-  - Snapshot backup awal di server baru: `scheduled-20261217T055405Z-12977fdd` (`lp-backup.timer` aktif tiap jam menit `*:15:00 WIB`).
+  - Dipulihkan dari arsip offsite terenkripsi `layanan-pensiunan-20261122T130851Z-a4ec2f9f.sqlite.gpg` secara interaktif oleh pemilik tanpa eksposur passphrase (`38` users / `28` aktif, `287` leads, `149` simulations, `6` applications, `16` files, mode `0600` `lpapp:lpapp`, `integrity: ok`).
   - Seluruh **18/18 cek `server_doctor.py` LULUS (`server_checks_passed: true`)**.
 
-### B. Penambahan Alat Operasi DRP (Worktree Lokal `ops/hostinger-migration-20261217` — Belum Di-push ke GitHub)
+### B. Penambahan Alat Operasi DRP (`ops/hostinger-migration-20261217` — Commit `70f6d04`, CI Run #49998564673 SUCCESS)
 - `ops/server_doctor.py` (+ unit test di `ops/tests/test_server_doctor_export.py`): Mendukung konfigurasi opsional *root-owned* `/etc/layanan-pensiunan/doctor.json` (`public_host` & `cert_path`) dengan *fallback* penuh ke IP lama `139.190.106.136` agar 100% *backward-compatible*.
 - `ops/provision_ubuntu2404.sh`, `ops/bootstrap_first_release.py`, dan `ops/unlock_and_launch.sh`: Pipeline *idempotent* penyiapan server Ubuntu 24.04 baru dari nol, dekripsi interaktif aman, dan aktivasi rilis pertama yang 100% selaras dengan `lp-release`.
-
-### C. Langkah Lanjutan Pasca-Go-Live
-1. **Aktivasi 1-Klik BNI Fleksi oleh Super Admin:** Karena snapshot database berasal dari 22 November 2026 (pra-aktivasi BNI 24 Nov), Super Admin perlu login ke `https://srv2284314.hstgr.cloud` → menu **Pengaturan** → klik **Aktifkan BNI Fleksi** agar kalkulator BSI, BNI Fleksi, dan Bank Mestika `v2` aktif penuh.
-2. **Rekonsiliasi Data & Migrasi DNS `layananpensiunan.id`:** Begitu akses ke VM Biznet Gio (`139.190.106.136`) dan panel domain terbuka melalui tiket CS resmi, tarik `enterprise.sqlite` terakhir (14 Des), pindahkan Nameserver `layananpensiunan.id` ke Cloudflare (`DNS Only` → `189.30.161.236`), terbitkan SSL `certbot` untuk `layananpensiunan.id` & `app.layananpensiunan.id`, lalu jalankan *Safe UUID Delta-Merge* untuk menyatukan transaksi `23 Nov–14 Des` dengan data baru di Hostinger.

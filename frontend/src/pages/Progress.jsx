@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive } from "lucide-react";
+import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive, Plus, Save, FileClock } from "lucide-react";
 import { api, errMsg, openFile, downloadFile } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { fmtDate, fmtDateTime, isAdmin, rp } from "../lib/format";
-import { PageHeader, Pager, Empty, DesktopTable, MobileList, ListCard, FilterBar } from "../components/common";
+import { PageHeader, Pager, Empty, DesktopTable, MobileList, ListCard, FilterBar, CtaButton } from "../components/common";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
 import { Button } from "../components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import CurrencyInput from "../components/calc/CurrencyInput";
 
-const STAGE_OPTS = [["", "Semua tahap"], ["upload_dokumen", "Upload Dokumen"], ["pengajuan_bank", "Pengajuan ke Bank"], ["verifikasi_bank", "Verifikasi Bank"],
+const STAGE_OPTS = [["", "Semua tahap"], ["draft", "Draft Pengajuan"], ["upload_dokumen", "Upload Dokumen"], ["pengajuan_bank", "Pengajuan ke Bank"], ["verifikasi_bank", "Verifikasi Bank"],
   ["approval_bank", "Approval Bank"], ["penjadwalan_akad", "Penjadwalan Akad"], ["akad_nasabah", "Akad Nasabah"], ["booking_live", "Booking/Live"], ["ditolak", "Ditolak Bank"]];
 const PARTY = {
   marketing: "Marketing",
@@ -22,7 +24,7 @@ const PARTY = {
   sales_manager: "Sales Manager",
   super_admin: "Super Admin"
 };
-const sel = "h-10 rounded-md border border-input bg-white px-3 text-sm";
+const sel = "h-10 w-full max-w-full rounded-md border border-input bg-white px-3 text-sm sm:w-auto";
 
 function isDirectSmApp(app) {
   if (!app) return false;
@@ -34,6 +36,17 @@ function isDirectSmApp(app) {
 export const PendingBadge = ({ app }) => {
   if (app.rejected) return <span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">DITOLAK BANK</span>;
   const p = app.pending;
+  if (app.is_draft || p?.type === "draft") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900"
+        data-testid="badge-app-draft"
+      >
+        <FileClock className="h-3 w-3" />
+        DRAFT PENGAJUAN
+      </span>
+    );
+  }
   if (!p && app.stage === "booking_live") {
     if (app.claim?.status === "PAID") {
       return (
@@ -283,11 +296,16 @@ function ActionPanel({ app, user, onChanged }) {
   const allAccepted = totalDocs > 0 && acceptedDocs === totalDocs;
 
   const run = async (action, confirmMsg) => {
-    if (action === "submit" && !allUploaded) {
-      if (rejectedDocs > 0) {
-        return toast.error("Tidak dapat mengajukan: masih ada dokumen berstatus ditolak yang perlu diperbaiki.");
+    if (action === "submit") {
+      if (!Number(app.plafond) || Number(app.plafond) <= 0 || !Number(app.tenor) || Number(app.tenor) <= 0) {
+        return toast.error("Lengkapi nominal Plafond dan Tenor pada formulir draft pengajuan terlebih dahulu.");
       }
-      return toast.error(`Tidak dapat mengajukan: masih ada ${totalDocs - uploadedDocs} dokumen yang belum diunggah.`);
+      if (!allUploaded) {
+        if (rejectedDocs > 0) {
+          return toast.error("Tidak dapat mengajukan: masih ada dokumen berstatus ditolak yang perlu diperbaiki.");
+        }
+        return toast.error(`Tidak dapat mengajukan: masih ada ${totalDocs - uploadedDocs} dokumen yang belum diunggah.`);
+      }
     }
     if (action === "forward" && !allAccepted) {
       return toast.error(`Pengajuan belum dapat diteruskan ke bank: ${totalDocs - acceptedDocs} dari ${totalDocs} dokumen belum disetujui.`);
@@ -307,14 +325,15 @@ function ActionPanel({ app, user, onChanged }) {
   };
   const acts = [];
   const pre = app.stage === "upload_dokumen";
+  const isDraftApp = Boolean(app.is_draft || p.type === "draft");
   if (app.rejected) return <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Ditolak bank: {app.reject_reason}</p>;
-  if ((pre || p.type === "revisi") && ["marketing", "sales_manager"].includes(p.party) && (isMarketingOrSm || isOpsOrAdmin)) {
+  if ((pre || p.type === "revisi" || isDraftApp) && ["marketing", "sales_manager"].includes(p.party) && (isMarketingOrSm || isOpsOrAdmin)) {
     acts.push(["submit", "Ajukan untuk Pemeriksaan", "bg-[#351080]"]);
   }
-  if (isOpsOrAdmin && pre && !["validate", "pemeriksaan_validate"].includes(p.type)) {
+  if (isOpsOrAdmin && pre && !isDraftApp && !["validate", "pemeriksaan_validate"].includes(p.type)) {
     acts.push(["request_revision", directSm ? "Kembalikan ke Sales Manager (Revisi)" : "Kembalikan ke Marketing (Revisi)", "bg-[#F28A19]"]);
   }
-  if (isOpsOrAdmin && pre && p.party === "admin_ops" && p.type === "pemeriksaan") {
+  if (isOpsOrAdmin && pre && !isDraftApp && p.party === "admin_ops" && p.type === "pemeriksaan") {
     acts.push(["forward", `Teruskan ke ${app.bank_name}`, "bg-[#078D67]", `Teruskan pengajuan ke ${app.bank_name}?`]);
   }
   if (role === "super_admin" && !["validate", "pemeriksaan_validate"].includes(p.type) && app.stage !== "booking_live") {
@@ -352,7 +371,489 @@ function ActionPanel({ app, user, onChanged }) {
   );
 }
 
-function AppDetail({ appId, onClose, onChanged }) {
+function DraftFormEditor({ app, banks, onSaved }) {
+  const snap = app?.lead_snapshot || {};
+  const [form, setForm] = useState({
+    lead_name: app.lead_name || snap.name || "",
+    mobile_phone: snap.mobile_phone || snap.phone || "",
+    telephone: snap.telephone || "",
+    city: snap.city || "",
+    nopen: snap.nopen || "",
+    nip: snap.nip || "",
+    birth_date: snap.birth_date ? String(snap.birth_date).slice(0, 10) : "",
+    pension_salary: snap.pension_salary || "",
+    bank_key: app.bank_key || "ams2",
+    dapem: app.dapem || "TASPEN",
+    debtor_type: app.debtor_type || "Pensiun",
+    plafond: app.plafond || "",
+    tenor: app.tenor || "",
+    draft_notes: app.draft_notes || ""
+  });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const s = app?.lead_snapshot || {};
+    setForm({
+      lead_name: app.lead_name || s.name || "",
+      mobile_phone: s.mobile_phone || s.phone || "",
+      telephone: s.telephone || "",
+      city: s.city || "",
+      nopen: s.nopen || "",
+      nip: s.nip || "",
+      birth_date: s.birth_date ? String(s.birth_date).slice(0, 10) : "",
+      pension_salary: s.pension_salary || "",
+      bank_key: app.bank_key || "ams2",
+      dapem: app.dapem || "TASPEN",
+      debtor_type: app.debtor_type || "Pensiun",
+      plafond: app.plafond || "",
+      tenor: app.tenor || "",
+      draft_notes: app.draft_notes || ""
+    });
+  }, [app.id, app.updated_at, app.plafond, app.tenor, app.draft_notes]);
+
+  const handleSaveDraft = async (e) => {
+    e.preventDefault();
+    if (!String(form.lead_name || "").trim() || String(form.lead_name).trim().length < 2) {
+      return toast.error("Nama calon nasabah minimal 2 karakter.");
+    }
+    setBusy(true);
+    try {
+      await api.patch(`/applications/${app.id}/draft`, {
+        lead_name: form.lead_name.trim(),
+        mobile_phone: form.mobile_phone.trim(),
+        telephone: form.telephone.trim(),
+        city: form.city.trim(),
+        nopen: form.nopen.trim(),
+        nip: form.nip.trim(),
+        birth_date: form.birth_date || undefined,
+        pension_salary: form.pension_salary !== "" ? Number(String(form.pension_salary).replace(/\D/g, "")) : undefined,
+        ...(app.sim_id
+          ? {}
+          : {
+              bank_key: form.bank_key,
+              dapem: form.dapem,
+              debtor_type: form.debtor_type.trim() || "Pensiun",
+              plafond: form.plafond !== "" ? Number(String(form.plafond).replace(/\D/g, "")) : 0,
+              tenor: form.tenor !== "" ? Number(String(form.tenor).replace(/\D/g, "")) : 0
+            }),
+        draft_notes: form.draft_notes.trim(),
+        mark_as_draft: true
+      });
+      toast.success("Progres pengajuan berhasil disimpan sebagai Draft (Save as Draft).");
+      onSaved();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSaveDraft}
+      className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4"
+      data-testid="app-draft-form"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="flex items-center gap-1.5 font-display text-sm font-bold text-amber-950">
+            <FileClock className="h-4 w-4 text-amber-700" />
+            Form Data &amp; Catatan Pengajuan (Save as Draft)
+          </p>
+          <p className="text-[11px] text-amber-800">
+            Simpan progres pengisian sementara saat berkas nasabah belum lengkap, lalu lanjutkan kapan saja tanpa input ulang.
+          </p>
+        </div>
+        {app.sim_id && (
+          <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+            Terikat Simulasi Final
+          </span>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1 sm:col-span-2">
+          <Label className="text-xs">Nama Lengkap Calon Nasabah *</Label>
+          <Input
+            value={form.lead_name}
+            onChange={(e) => setForm({ ...form, lead_name: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-name"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">No. HP / WhatsApp</Label>
+          <Input
+            value={form.mobile_phone}
+            onChange={(e) => setForm({ ...form, mobile_phone: e.target.value })}
+            placeholder="0812xxxxxxxx"
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-mobile"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Kota / Domisili</Label>
+          <Input
+            value={form.city}
+            onChange={(e) => setForm({ ...form, city: e.target.value })}
+            placeholder="Contoh: Gunungsitoli / Medan"
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-city"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">NOPEN</Label>
+          <Input
+            value={form.nopen}
+            onChange={(e) => setForm({ ...form, nopen: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-nopen"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">NIP</Label>
+          <Input
+            value={form.nip}
+            onChange={(e) => setForm({ ...form, nip: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-nip"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Tanggal Lahir</Label>
+          <Input
+            type="date"
+            value={form.birth_date}
+            onChange={(e) => setForm({ ...form, birth_date: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-birth"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Gaji Pensiun (Rp)</Label>
+          <CurrencyInput
+            value={form.pension_salary}
+            onChange={(v) => setForm({ ...form, pension_salary: v })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-salary"
+          />
+        </div>
+
+        {!app.sim_id && (
+          <>
+            <div className="space-y-1">
+              <Label className="text-xs">Mitra Bank</Label>
+              <select
+                value={form.bank_key}
+                onChange={(e) => setForm({ ...form, bank_key: e.target.value })}
+                className="h-9 w-full rounded-md border border-input bg-white px-2.5 text-xs"
+                data-testid="draft-app-bank"
+              >
+                {(banks?.length ? banks : [{ key: form.bank_key, name: app.bank_name || form.bank_key }]).map((b) => (
+                  <option key={b.key} value={b.key}>{b.full_name || b.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Dapem &amp; Kategori</Label>
+              <div className="flex gap-1.5">
+                <select
+                  value={form.dapem}
+                  onChange={(e) => setForm({ ...form, dapem: e.target.value })}
+                  className="h-9 w-28 rounded-md border border-input bg-white px-2 text-xs"
+                  data-testid="draft-app-dapem"
+                >
+                  <option value="TASPEN">TASPEN</option>
+                  <option value="ASABRI">ASABRI</option>
+                </select>
+                <Input
+                  value={form.debtor_type}
+                  onChange={(e) => setForm({ ...form, debtor_type: e.target.value })}
+                  placeholder="Pensiun / Prapensiun"
+                  className="h-9 flex-1 bg-white text-xs"
+                  data-testid="draft-app-debtor-type"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Rencana Plafond (Rp)</Label>
+              <CurrencyInput
+                value={form.plafond}
+                onChange={(v) => setForm({ ...form, plafond: v })}
+                className="h-9 bg-white text-xs"
+                data-testid="draft-app-plafond"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Rencana Tenor (Bulan)</Label>
+              <Input
+                inputMode="numeric"
+                value={form.tenor}
+                onChange={(e) => setForm({ ...form, tenor: e.target.value.replace(/\D/g, "") })}
+                placeholder="Contoh: 120"
+                className="h-9 bg-white text-xs"
+                data-testid="draft-app-tenor"
+              />
+            </div>
+          </>
+        )}
+
+        <div className="space-y-1 sm:col-span-2">
+          <Label className="text-xs">Catatan Kelengkapan / Progres Draft</Label>
+          <Textarea
+            rows={2}
+            value={form.draft_notes}
+            onChange={(e) => setForm({ ...form, draft_notes: e.target.value })}
+            placeholder="Contoh: Menunggu foto SK Pensiun asli dan buku tabungan dari nasabah besok pagi..."
+            className="bg-white text-xs"
+            data-testid="draft-app-notes"
+          />
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <Button
+          type="submit"
+          disabled={busy}
+          className="h-9 bg-amber-600 text-xs font-bold text-white hover:bg-amber-700"
+          data-testid="app-save-draft-button"
+        >
+          {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
+          Simpan sebagai Draft
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function NewAppDraftDialog({ open, onOpenChange, user, banks, prefillLeadId, onCreated }) {
+  const isBsiOnly = String(user?.bank_scope || "").toLowerCase() === "bsi_only";
+  const defaultBank = isBsiOnly ? "bsi_prapen" : (banks?.[0]?.key || "ams2");
+  const [v, setV] = useState({
+    lead_id: "",
+    lead_name: "",
+    mobile_phone: "",
+    city: "",
+    nopen: "",
+    nip: "",
+    birth_date: "",
+    pension_salary: "",
+    bank_key: defaultBank,
+    dapem: "TASPEN",
+    debtor_type: "Pensiun",
+    plafond: "",
+    tenor: "",
+    draft_notes: ""
+  });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setV((prev) => ({ ...prev, bank_key: isBsiOnly ? "bsi_prapen" : (prev.bank_key || defaultBank) }));
+    if (prefillLeadId) {
+      api
+        .get(`/leads/${prefillLeadId}`)
+        .then(({ data }) => {
+          setV((prev) => ({
+            ...prev,
+            lead_id: data.id,
+            lead_name: data.name || "",
+            mobile_phone: data.mobile_phone || data.phone || "",
+            city: data.city || "",
+            nopen: data.nopen || "",
+            nip: data.nip || "",
+            birth_date: data.birth_date ? String(data.birth_date).slice(0, 10) : "",
+            pension_salary: data.pension_salary || "",
+            draft_notes: prev.draft_notes || "Draft pengajuan dimulai dari data leads (kelengkapan berkas menyusul)."
+          }));
+        })
+        .catch(() => {});
+    }
+  }, [open, prefillLeadId, isBsiOnly, defaultBank]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!v.lead_name.trim() || v.lead_name.trim().length < 2) {
+      return toast.error("Minimal Nama Lengkap Calon Nasabah wajib diisi.");
+    }
+    setBusy(true);
+    try {
+      const { data } = await api.post("/applications/draft", {
+        lead_id: v.lead_id || undefined,
+        lead_name: v.lead_name.trim(),
+        mobile_phone: v.mobile_phone.trim(),
+        city: v.city.trim(),
+        nopen: v.nopen.trim(),
+        nip: v.nip.trim(),
+        birth_date: v.birth_date || undefined,
+        pension_salary: v.pension_salary ? Number(String(v.pension_salary).replace(/\D/g, "")) : undefined,
+        bank_key: isBsiOnly ? "bsi_prapen" : v.bank_key,
+        dapem: v.dapem,
+        debtor_type: v.debtor_type.trim() || "Pensiun",
+        plafond: v.plafond ? Number(String(v.plafond).replace(/\D/g, "")) : 0,
+        tenor: v.tenor ? Number(String(v.tenor).replace(/\D/g, "")) : 0,
+        draft_notes: v.draft_notes.trim()
+      });
+      toast.success(`Draft Pengajuan ${data.app_no} berhasil disimpan. Lanjutkan pengisian atau unggah berkas kapan saja.`);
+      setV({
+        lead_id: "",
+        lead_name: "",
+        mobile_phone: "",
+        city: "",
+        nopen: "",
+        nip: "",
+        birth_date: "",
+        pension_salary: "",
+        bank_key: defaultBank,
+        dapem: "TASPEN",
+        debtor_type: "Pensiun",
+        plafond: "",
+        tenor: "",
+        draft_notes: ""
+      });
+      onOpenChange(false);
+      onCreated(data);
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto bg-white p-6" data-testid="new-app-draft-dialog">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 font-display text-base font-bold text-[#17223B]">
+            <FileClock className="h-5 w-5 text-amber-600" />
+            Buat Pengajuan Baru (Save as Draft)
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-500">
+            Cukup isi nama calon nasabah dan data yang sudah tersedia saat ini. Sisa data serta 8 dokumen KYC dapat dilengkapi bertahap tanpa input ulang.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={submit} className="grid gap-3 pt-2 sm:grid-cols-2">
+          <div className="space-y-1 sm:col-span-2">
+            <Label className="text-xs font-semibold">Nama Lengkap Calon Nasabah *</Label>
+            <Input
+              required
+              value={v.lead_name}
+              onChange={(e) => setV({ ...v, lead_name: e.target.value })}
+              placeholder="Contoh: H. Ahmad Fauzi"
+              data-testid="new-draft-name"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">No. HP / WhatsApp</Label>
+            <Input
+              value={v.mobile_phone}
+              onChange={(e) => setV({ ...v, mobile_phone: e.target.value })}
+              placeholder="0812xxxxxxxx"
+              data-testid="new-draft-phone"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Kota / Domisili</Label>
+            <Input
+              value={v.city}
+              onChange={(e) => setV({ ...v, city: e.target.value })}
+              placeholder="Contoh: Gunungsitoli"
+              data-testid="new-draft-city"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">NOPEN (Opsional)</Label>
+            <Input
+              value={v.nopen}
+              onChange={(e) => setV({ ...v, nopen: e.target.value })}
+              data-testid="new-draft-nopen"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Tanggal Lahir (Opsional)</Label>
+            <Input
+              type="date"
+              value={v.birth_date}
+              onChange={(e) => setV({ ...v, birth_date: e.target.value })}
+              data-testid="new-draft-birth"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Mitra Bank Target</Label>
+            <select
+              value={isBsiOnly ? "bsi_prapen" : v.bank_key}
+              disabled={isBsiOnly}
+              onChange={(e) => setV({ ...v, bank_key: e.target.value })}
+              className="h-10 w-full rounded-md border border-input bg-white px-3 text-xs disabled:bg-slate-50"
+              data-testid="new-draft-bank"
+            >
+              {(banks?.length ? banks : [{ key: "ams2", name: "KSP AMS2" }]).map((b) => (
+                <option key={b.key} value={b.key}>{b.full_name || b.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Dapem</Label>
+            <select
+              value={v.dapem}
+              onChange={(e) => setV({ ...v, dapem: e.target.value })}
+              className="h-10 w-full rounded-md border border-input bg-white px-3 text-xs"
+              data-testid="new-draft-dapem"
+            >
+              <option value="TASPEN">TASPEN</option>
+              <option value="ASABRI">ASABRI</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Rencana Plafond (Opsional)</Label>
+            <CurrencyInput
+              value={v.plafond}
+              onChange={(n) => setV({ ...v, plafond: n })}
+              data-testid="new-draft-plafond"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Rencana Tenor / Bulan (Opsional)</Label>
+            <Input
+              inputMode="numeric"
+              value={v.tenor}
+              onChange={(e) => setV({ ...v, tenor: e.target.value.replace(/\D/g, "") })}
+              placeholder="Contoh: 120"
+              data-testid="new-draft-tenor"
+            />
+          </div>
+          <div className="space-y-1 sm:col-span-2">
+            <Label className="text-xs">Catatan Kelengkapan Dokumen / Progres</Label>
+            <Textarea
+              rows={2}
+              value={v.draft_notes}
+              onChange={(e) => setV({ ...v, draft_notes: e.target.value })}
+              placeholder="Contoh: Nasabah setuju pengajuan, KTP sudah diterima, SK Pensiun menyusul..."
+              data-testid="new-draft-notes"
+            />
+          </div>
+          <DialogFooter className="sm:col-span-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              disabled={busy}
+              className="bg-amber-600 text-white hover:bg-amber-700 font-bold"
+              data-testid="submit-new-app-draft-btn"
+            >
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Simpan sebagai Draft
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AppDetail({ appId, banks, onClose, onChanged }) {
   const { user } = useAuth();
   const [app, setApp] = useState(null);
   const load = useCallback(() => appId && api.get(`/applications/${appId}`).then((r) => setApp(r.data)).catch((e) => { toast.error(errMsg(e)); onClose(); }), [appId, onClose]);
@@ -367,8 +868,13 @@ function AppDetail({ appId, onClose, onChanged }) {
     app.stage !== "booking_live" &&
     (
       (canReview && app.stage === "upload_dokumen") ||
-      (isFieldUploader && (app.stage === "upload_dokumen" || ["marketing", "sales_manager"].includes(app.pending?.party) || app.pending?.type === "revisi"))
+      (isFieldUploader && (app.stage === "upload_dokumen" || ["marketing", "sales_manager"].includes(app.pending?.party) || ["revisi", "draft"].includes(app.pending?.type)))
     );
+  const canEditDraft =
+    Boolean(app) &&
+    !app.rejected &&
+    app.stage === "upload_dokumen" &&
+    !(isFieldUploader && app.pending?.party === "admin_ops" && app.pending?.type === "pemeriksaan");
   return (
     <Sheet open={!!appId} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto bg-white sm:max-w-2xl" data-testid="app-detail-sheet">
@@ -487,6 +993,10 @@ function AppDetail({ appId, onClose, onChanged }) {
               </div>
             )}
 
+            {canEditDraft && (
+              <DraftFormEditor app={app} banks={banks} onSaved={changed} />
+            )}
+
             <div className="space-y-2">
               <p className="font-display text-sm font-bold text-[#17223B]">Dokumen Calon Debitur</p>
               <DocChecklist app={app} admin={canReview} canUpload={canUpload} onChanged={changed} />
@@ -522,11 +1032,31 @@ function AppDetail({ appId, onClose, onChanged }) {
 
 export default function Progress() {
   const { user } = useAuth();
-  const [sp] = useSearchParams();
-  const [f, setF] = useState({ q: "", stage: "", branch: "", date_from: "", date_to: "" });
+  const [sp, setSp] = useSearchParams();
+  const [f, setF] = useState({ q: "", stage: sp.get("stage") || "", branch: "", date_from: "", date_to: "" });
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
+  const [banks, setBanks] = useState([]);
   const [openId, setOpenId] = useState(sp.get("app"));
+  const [newDraftOpen, setNewDraftOpen] = useState(Boolean(sp.get("new_draft_lead")));
+  const [prefillLeadId, setPrefillLeadId] = useState(sp.get("new_draft_lead") || "");
+
+  useEffect(() => {
+    api.get("/banks").then((r) => setBanks((r.data?.banks || []).filter((b) => b.supported !== false))).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const urlStage = sp.get("stage") || "";
+    const urlApp = sp.get("app");
+    const urlDraftLead = sp.get("new_draft_lead") || "";
+    if (urlApp) setOpenId(urlApp);
+    if (urlDraftLead) {
+      setPrefillLeadId(urlDraftLead);
+      setNewDraftOpen(true);
+    }
+    setF((prev) => (prev.stage === urlStage ? prev : { ...prev, stage: urlStage }));
+  }, [sp]);
+
   const load = useCallback(() => api.get("/applications", { params: { ...f, page, page_size: 10 } }).then((r) => setData(r.data)), [f, page]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
   const set = (k, v) => { setF((p) => ({ ...p, [k]: v })); setPage(1); };
@@ -551,19 +1081,30 @@ export default function Progress() {
             : "Seluruh pengajuan di semua cabang."
         }
         actions={
-          user.bank_scope === "bsi_only" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#078D67]" data-testid="scope-badge-bsi">
-              <span className="h-2 w-2 rounded-full bg-[#078D67] animate-pulse" />
-              Otoritas: Khusus Bank Syariah Indonesia (BSI)
-            </span>
-          ) : user.role === "admin_branch" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700" data-testid="scope-badge-all">
-              Otoritas: Multi Mitra (All Bank)
-            </span>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {user.bank_scope === "bsi_only" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#078D67]" data-testid="scope-badge-bsi">
+                <span className="h-2 w-2 rounded-full bg-[#078D67] animate-pulse" />
+                Otoritas: Khusus Bank Syariah Indonesia (BSI)
+              </span>
+            ) : user.role === "admin_branch" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700" data-testid="scope-badge-all">
+                Otoritas: Multi Mitra (All Bank)
+              </span>
+            ) : null}
+            <CtaButton
+              type="button"
+              onClick={() => { setPrefillLeadId(""); setNewDraftOpen(true); }}
+              className="h-10 text-xs"
+              data-testid="new-app-draft-button"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Buat Draft Pengajuan
+            </CtaButton>
+          </div>
         }
       />
-      <div className="lp-card">
+      <div className="lp-card overflow-hidden">
         <FilterBar>
           <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -584,10 +1125,10 @@ export default function Progress() {
               {(data?.branches || []).map((b) => <option key={b}>{b}</option>)}
             </select>
           )}
-          <div className="flex items-center gap-2">
-            <Input type="date" className="h-10 w-full sm:w-auto" value={f.date_from} onChange={(e) => set("date_from", e.target.value)} aria-label="Dari tanggal" data-testid="progress-date-from" />
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:flex sm:w-auto">
+            <Input type="date" className="h-10 min-w-0 w-full px-2 text-xs sm:w-auto sm:px-3 sm:text-sm" value={f.date_from} onChange={(e) => set("date_from", e.target.value)} aria-label="Dari tanggal" data-testid="progress-date-from" />
             <span className="text-xs text-slate-400">s/d</span>
-            <Input type="date" className="h-10 w-full sm:w-auto" value={f.date_to} onChange={(e) => set("date_to", e.target.value)} aria-label="Sampai tanggal" data-testid="progress-date-to" />
+            <Input type="date" className="h-10 min-w-0 w-full px-2 text-xs sm:w-auto sm:px-3 sm:text-sm" value={f.date_to} onChange={(e) => set("date_to", e.target.value)} aria-label="Sampai tanggal" data-testid="progress-date-to" />
           </div>
         </FilterBar>
 
@@ -742,7 +1283,25 @@ export default function Progress() {
         {data && !data.items.length && <Empty text="Belum ada pengajuan" />}
         {data && <Pager page={page} pageSize={10} total={data.total} onPage={setPage} testid="progress-pager" />}
       </div>
-      <AppDetail appId={openId} onClose={close} onChanged={load} />
+      <AppDetail appId={openId} banks={banks} onClose={close} onChanged={load} />
+      <NewAppDraftDialog
+        open={newDraftOpen}
+        onOpenChange={(o) => {
+          setNewDraftOpen(o);
+          if (!o && sp.has("new_draft_lead")) {
+            const nextSp = new URLSearchParams(sp);
+            nextSp.delete("new_draft_lead");
+            setSp(nextSp, { replace: true });
+          }
+        }}
+        user={user}
+        banks={banks}
+        prefillLeadId={prefillLeadId}
+        onCreated={(created) => {
+          load();
+          setOpenId(created.id);
+        }}
+      />
     </div>
   );
 }
