@@ -18,8 +18,33 @@ import sys
 BASE = Path('/srv/layanan-pensiunan')
 CERT = Path('/etc/letsencrypt/live/layanan-pensiunan-ip/fullchain.pem')
 ENV = Path('/etc/layanan-pensiunan/runtime.env')
+DOCTOR_CONFIG = Path('/etc/layanan-pensiunan/doctor.json')
 IP = '139.190.106.136'
 DEFAULT_PASSWORDS = ('Password123!','admin123','password','changeme','12345678','123456789012')
+
+
+def resolve_public_target(config_path=DOCTOR_CONFIG):
+    if not config_path.exists():
+        return {'host': IP, 'cert': CERT, 'san_candidates': ('IP Address:' + IP,)}
+    if config_path.is_symlink():
+        raise ValueError('doctor.json cannot be a symlink.')
+    info = config_path.stat()
+    if info.st_uid != 0 or (info.st_mode & 0o022):
+        raise ValueError('doctor.json must be root-owned and not group/world writable.')
+    cfg = json.loads(config_path.read_text(encoding='utf-8'))
+    host = str(cfg.get('public_host', '')).strip().lower()
+    cert_raw = str(cfg.get('cert_path', '')).strip()
+    if not host or not re.fullmatch(r'[a-z0-9.-]+', host) or '..' in host:
+        raise ValueError('Invalid public_host in doctor.json.')
+    if not cert_raw.startswith('/etc/letsencrypt/'):
+        raise ValueError('cert_path must reside under /etc/letsencrypt/.')
+    cert = Path(cert_raw)
+    if re.fullmatch(r'\d{1,3}(?:\.\d{1,3}){3}', host):
+        sans = ('IP Address:' + host,)
+    else:
+        parts = host.split('.', 1)
+        sans = ('DNS:' + host, 'DNS:*.' + parts[1]) if len(parts) == 2 and '.' in parts[1] else ('DNS:' + host,)
+    return {'host': host, 'cert': cert, 'san_candidates': sans}
 
 
 def run(args, timeout=20):
@@ -110,14 +135,15 @@ def main():
     check('pm2_startup_enabled',lambda:run(['systemctl','is-enabled','--quiet','pm2-lpapp.service']).returncode==0)
     check('nginx_configuration_valid',lambda:run(['nginx','-t']).returncode==0)
     def certificate():
-        valid=run(['openssl','x509','-in',str(CERT),'-noout','-checkend','172800']).returncode==0
-        san=run(['openssl','x509','-in',str(CERT),'-noout','-ext','subjectAltName'])
-        return valid and san.returncode==0 and ('IP Address:'+IP) in san.stdout
+        target=resolve_public_target()
+        valid=run(['openssl','x509','-in',str(target['cert']),'-noout','-checkend','172800']).returncode==0
+        san=run(['openssl','x509','-in',str(target['cert']),'-noout','-ext','subjectAltName'])
+        return valid and san.returncode==0 and any(candidate in san.stdout for candidate in target['san_candidates'])
     check('certificate_matches_ip_and_valid_for_48h',certificate)
     def http(url, expected):
         result=run(['curl','--silent','--show-error','--max-time','15','--noproxy','*','--output','/dev/null','--write-out','%{http_code}',url])
         return result.returncode==0 and result.stdout==str(expected)
-    check('public_https_trust_and_page',lambda:http('https://'+IP+'/',200))
+    check('public_https_trust_and_page',lambda:http('https://'+resolve_public_target()['host']+'/',200))
     check('anonymous_api_denied',lambda:http('http://127.0.0.1:4000/api/users',401))
     def database():
         result=run(['/usr/bin/sudo','-u','lpapp','-H','--','/usr/bin/python3','-I',str(Path(__file__).resolve()),'--database-worker',str(BASE/'shared/data/enterprise.sqlite')])

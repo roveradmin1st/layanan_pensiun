@@ -1,6 +1,6 @@
 # Status Server dan Kesiapan Operasional — Layanan Pensiunan
 
-Tanggal acuan konteks server terkini: **24 November 2026** (Gelombang 2 BNI commit `c1af10047abf89875ce5af16d4c39dc850d12dfe` telah resmi **LIVE dan terverifikasi penuh di VPS** dengan `status=active_verified`, `18/18 server_doctor` hijau, serta kedua surface CRM & `layananpensiunan.id` berjalan mulus; Gelombang 3 P1 hardening pada branch `fix/wave3-p1-security-rbac-uupdp-20261124` dibangun murni di atas `c1af10047abf89875ce5af16d4c39dc850d12dfe` dan belum dipasang ke VPS hingga CI `validate.yml` hijau dan deployment diinstruksikan pemilik).
+Tanggal acuan konteks server terkini: **17 Desember 2026** (Migrasi produksi darurat pasca-outage ransomware Biznet Gio 14–17 Des 2026 ke **Hostinger VPS KVM 2** `srv2284314.hstgr.cloud` / `189.30.161.236` telah **LIVE dan terverifikasi penuh** pada commit `a9e029fb1c8eb296c187aa7250a92af607e1a52b` dengan `status=active_verified`, `alignment=aligned`, `PID 10790` sebagai `lpapp`, serta **`18/18 server_doctor.py` LULUS (`server_checks_passed: true`)** di `https://srv2284314.hstgr.cloud/`).
 Dasar fakta server: hasil pelaporan controller VPS (`lp-release` / `ops/server_release.py`) per 15 November 2026, verifikasi commit pada repository `https://github.com/roveradmin1st/layanan_pensiun.git`, serta catatan hardening host VPS per **22 November 2026**. Catatan audit sebelumnya (8–9 November 2026 pada rilis `c76e823`/`fe1025a`) dan persiapan awal (7 November 2026) dipertahankan di bawah sebagai riwayat historis bertanggal.
 
 ## 1. Kondisi Server Aktual yang Terkonfirmasi (Sinkronisasi 15–22 November 2026)
@@ -451,3 +451,32 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
 3. **Stabilitas & Layout Sticky `CityDatabaseModal.jsx` (`frontend/src/components/leads/CityDatabaseModal.jsx`):** Membungkus `poolCities` dengan `useMemo` agar pilihan kota tidak ter-reset saat *re-render*, serta menerapkan layout `max-h-[90dvh] overflow-x-hidden` dengan footer *sticky*.
 4. **Edge Case Klaim Kelurahan Lokal Pool Cabang Sendiri (`backend/src/server.js`):** Pada `POST /api/leads/claim-by-city`, jika nama daerah/kelurahan (seperti `Pagar Batu`, `Ujung Padang`, `Banjar`) nyata berada pada Pool cabang Marketing sendiri, klaim tetap diizinkan (`HTTP 200`) tanpa menimpa `domicile_city` dengan kata alias cabang lain; klaim lintas cabang tetap ditolak `HTTP 400`.
 5. **Pengujian Regresi & Mobile Viewport (`backend/tests/leads-city-contacts-autodist.test.mjs`, `ops/browser-smoke.mjs`):** Menambahkan uji regresi klaim kelurahan lokal `Pagar Batu` & `Ujung Padang` vs penolakan lintas cabang `Medan`, serta uji Playwright *mobile viewport* iPhone `390×844` (verifikasi `0` *horizontal overflow*, *auto-preview* aktif otomatis, tombol eksekusi *sticky* terlihat di viewport, dan eksekusi 1-klik sukses `HTTP 200`).
+
+---
+
+## 16. Migrasi Darurat Produksi ke Hostinger VPS KVM 2 & Penyiapan Alat DRP (17 Desember 2026 — Branch Ops `ops/hostinger-migration-20261217`)
+
+**Latar Belakang Insiden:** Sejak Senin, 14 Desember 2026 pukul 06:45 WIB hingga Kamis, 17 Desember 2026 siang, infrastruktur lama Biznet Gio (`139.190.106.136`) terdampak gangguan besar (*ransomware outage*) yang membekukan I/O disk VM (`Nginx 504` & `SSH banner exchange timeout`) serta mengunci akses Google SSO portal domain. Atas keputusan CEO & pemilik, produksi dimigrasikan ke **Hostinger VPS KVM 2** yang independen (`AS47583`).
+
+### A. Bukti Verifikasi Server Langsung (17 Desember 2026, 12:54 WIB)
+- **Host & Jaringan Produksi Baru:**
+  - **FQDN Publik Aktif (HTTPS TLS Let's Encrypt):** `https://srv2284314.hstgr.cloud/` (berlaku s.d. `2027-03-17`, `snap.certbot.renew.timer` aktif, HSTS `max-age=63072000`, HTTP/2).
+  - **IPv4 / IPv6 Dedicated:** `189.30.161.236` / `2a02:4780:59:2fb6::1` (Ubuntu `24.04.5 LTS`, 2 vCPU AMD EPYC, `7,8 GiB` RAM, `93,44 GiB` ruang disk bebas dari `96 GiB` NVMe).
+  - **Vhost Publik Terisolasi (`layananpensiunan.id` & `www.layananpensiunan.id`):** Sudah siap di `/etc/nginx/sites-enabled/layanan-pensiunan-public` (`X-LP-Surface: public-landing`, hanya mengizinkan `POST /api/public/leads` & `GET /api/public/config`, menolak `/api/*` lain dengan `404`).
+- **Receipt Rilis & Proses Aktif (`lp-release status` — `op-bootstrap-1797486847-1a600fba`):**
+  - `status`: **`active_verified`** (`alignment: aligned`, `controller_version: 1.2.0`)
+  - `active_commit`: **`a9e029fb1c8eb296c187aa7250a92af607e1a52b`** (`origin/fix/autodist-mobile-ux-20261205`, tervalidasi CI GitHub Actions Run [#47477209275](https://github.com/roveradmin1st/layanan_pensiun/actions/runs/47477209275) + teruji ulang di Ubuntu 24.04 Hostinger: `115/115` tes backend & `10/10` tes Python `ops` lulus).
+  - `pm2_process`: **`PID 10790`**, user **`lpapp`** (`UID 999`), tepat `1` instance `fork_mode` pada **`127.0.0.1:4000`**, `cwd` & `/srv/layanan-pensiunan/current` mengarah ke `/srv/layanan-pensiunan/releases/layanan-pensiunan-a9e029fb1c8eb296c187aa7250a92af607e1a52b-production/backend` (`Node v24.22.2`).
+- **Database Produksi & Pemeriksaan Kesehatan (`18/18 server_doctor.py` LULUS):**
+  - Dipulihkan dari arsip offsite terenkripsi `layanan-pensiunan-20261122T130851Z-a4ec2f9f.sqlite.gpg` (`SHA-256: 4340328d724f5fe5cebcfc9a221c909b3e75dc744d1f3b09f8b34bea80d47e3f`) secara interaktif oleh pemilik tanpa eksposur passphrase.
+  - `/srv/layanan-pensiunan/shared/data/enterprise.sqlite`: `integrity: ok`, `production_format: lp-production-20261109-v1`, mode `0600` milik `lpapp:lpapp`, `28` akun aktif (`2` Super Admin, `0` hash default/lemah), **`38` users, `287` leads, `149` simulations, `6` applications, `16` files**.
+  - Snapshot backup awal di server baru: `scheduled-20261217T055405Z-12977fdd` (`lp-backup.timer` aktif tiap jam menit `*:15:00 WIB`).
+  - Seluruh **18/18 cek `server_doctor.py` LULUS (`server_checks_passed: true`)**.
+
+### B. Penambahan Alat Operasi DRP (Worktree Lokal `ops/hostinger-migration-20261217` — Belum Di-push ke GitHub)
+- `ops/server_doctor.py` (+ unit test di `ops/tests/test_server_doctor_export.py`): Mendukung konfigurasi opsional *root-owned* `/etc/layanan-pensiunan/doctor.json` (`public_host` & `cert_path`) dengan *fallback* penuh ke IP lama `139.190.106.136` agar 100% *backward-compatible*.
+- `ops/provision_ubuntu2404.sh`, `ops/bootstrap_first_release.py`, dan `ops/unlock_and_launch.sh`: Pipeline *idempotent* penyiapan server Ubuntu 24.04 baru dari nol, dekripsi interaktif aman, dan aktivasi rilis pertama yang 100% selaras dengan `lp-release`.
+
+### C. Langkah Lanjutan Pasca-Go-Live
+1. **Aktivasi 1-Klik BNI Fleksi oleh Super Admin:** Karena snapshot database berasal dari 22 November 2026 (pra-aktivasi BNI 24 Nov), Super Admin perlu login ke `https://srv2284314.hstgr.cloud` → menu **Pengaturan** → klik **Aktifkan BNI Fleksi** agar kalkulator BSI, BNI Fleksi, dan Bank Mestika `v2` aktif penuh.
+2. **Rekonsiliasi Data & Migrasi DNS `layananpensiunan.id`:** Begitu akses ke VM Biznet Gio (`139.190.106.136`) dan panel domain terbuka melalui tiket CS resmi, tarik `enterprise.sqlite` terakhir (14 Des), pindahkan Nameserver `layananpensiunan.id` ke Cloudflare (`DNS Only` → `189.30.161.236`), terbitkan SSL `certbot` untuk `layananpensiunan.id` & `app.layananpensiunan.id`, lalu jalankan *Safe UUID Delta-Merge* untuk menyatukan transaksi `23 Nov–14 Des` dengan data baru di Hostinger.

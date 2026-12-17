@@ -77,5 +77,29 @@ class DoctorExportTests(unittest.TestCase):
             bad_data=doctor.database_worker(db_path)
             self.assertFalse(bad_data['permissions_0600'])
 
+    def test_resolve_public_target_backward_compatible_and_host_configurable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing=Path(directory)/'doctor.json'
+            default_target=doctor.resolve_public_target(missing)
+            self.assertEqual(default_target['host'],doctor.IP)
+            self.assertEqual(default_target['san_candidates'],('IP Address:'+doctor.IP,))
+
+            cfg_file=Path(directory)/'doctor-active.json'
+            cfg_file.write_text(json.dumps({'public_host':'srv2284314.hstgr.cloud','cert_path':'/etc/letsencrypt/live/srv2284314.hstgr.cloud/fullchain.pem'}))
+            cfg_file.chmod(0o644)
+            real_stat=Path.stat
+            def root_owned(path,*args,**kwargs):
+                value=real_stat(path,*args,**kwargs)
+                if path==cfg_file:
+                    import os
+                    entries=list(value);entries[4]=0;return os.stat_result(entries)
+                return value
+            with patch.object(Path,'stat',root_owned):
+                host_target=doctor.resolve_public_target(cfg_file)
+                self.assertEqual(host_target['host'],'srv2284314.hstgr.cloud')
+                self.assertIn('DNS:srv2284314.hstgr.cloud',host_target['san_candidates'])
+                cfg_file.chmod(0o666)
+                with self.assertRaises(ValueError):doctor.resolve_public_target(cfg_file)
+
 
 if __name__=='__main__':unittest.main()
