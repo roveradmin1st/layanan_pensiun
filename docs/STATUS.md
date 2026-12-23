@@ -497,3 +497,27 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
 ### B. Penambahan Alat Operasi DRP (`ops/hostinger-migration-20261217` — Commit `70f6d04`, CI Run #49998564673 SUCCESS)
 - `ops/server_doctor.py` (+ unit test di `ops/tests/test_server_doctor_export.py`): Mendukung konfigurasi opsional *root-owned* `/etc/layanan-pensiunan/doctor.json` (`public_host` & `cert_path`) dengan *fallback* penuh ke IP lama `139.190.106.136` agar 100% *backward-compatible*.
 - `ops/provision_ubuntu2404.sh`, `ops/bootstrap_first_release.py`, dan `ops/unlock_and_launch.sh`: Pipeline *idempotent* penyiapan server Ubuntu 24.04 baru dari nol, dekripsi interaktif aman, dan aktivasi rilis pertama yang 100% selaras dengan `lp-release`.
+
+---
+
+## 18. Fitur Daily Report Admin (Opsi A — Generator Grup WhatsApp) & Penguatan Mixed-Case `/API/*` (`CWE-178`) (23 Desember 2026 — Branch `feat/admin-auto-report-20261223`)
+
+**Basis Kode & Worktree Terisolasi:** Dibangun bersih di `.ops-private/worktree-admin-report-20261223` langsung di atas rilis produksi aktif Hostinger VPS `d70b2de9f240de77560b1f129666d2d92c3bb8f9` (`feat/mom-nias-requests-draft-referral-20261208`). Tidak menambah dependensi `npm` baru, tidak mengubah skrip `ops/` root-owned, dan **tidak menyentuh `kv_store.enterprise_state`** maupun `state-schema.js` (kontrak data `lp-production-20261109-v1` tetap 100% terjaga; *cold boot* produksi tetap *read-only* terhadap `kv_store`).
+
+### A. Lingkup Perubahan
+1. **Tabel SQLite Terpisah (`backend/src/db/database.js`):** Menambahkan tabel `admin_daily_reports` (*unique upsert* pada `(report_date, period_mode, admin_user_id, area_key)`) dan `admin_report_settings` beserta helper berparameter yang terpisah dari `kv_store.enterprise_state` dan otomatis ikut tersalin oleh `server_backup.py`.
+2. **Engine Laporan & Formatter WA (`backend/src/utils/admin-report-builder.js`):**
+   - Menegakkan isolasi peran `PORTAL_ADMIN_ROLES` (`super_admin`, `admin_ops`, `admin_branch`), penguncian cabang untuk `admin_branch`, isolasi ketat `bsi_only`, dan tanggal bisnis **WIB (`Asia/Jakarta`, UTC+7)**.
+   - Menghitung otomatis `1. AKTIVITAS PORTAL` (`Simulasi/Pengajuan By Admin` per individu pelapor vs `Mandiri` dari SM/Marketing), `2. HASIL PENGAJUAN` (`Reguler (All Produk)` + `Platinum (All Produk)` = `Total Pengajuan`, `Total Approved`, `Total Akad/Booking`), serta *auto-draft* `3. KENDALA` & `4. TINDAK LANJUT` bebas PII (patuh UU PDP).
+   - Validator ketat link undangan Grup WA (`https://chat.whatsapp.com/...`) dan sanitasi poin (`<= 10` poin, `<= 500` karakter/poin).
+3. **API & Hardening Mixed-Case `/API/*` (`backend/src/server.js`):**
+   - Menambahkan `GET /api/admin-reports/generate`, `POST /api/admin-reports` (metrik selalu dihitung ulang di server), `GET /api/admin-reports/history`, dan `PUT /api/admin-reports/settings` (khusus `super_admin`).
+   - Menormalisasi `req.path.toLowerCase()` pada header keamanan, *Public Surface Guard*, middleware CSRF, `requireAuth`, dan fallback SPA untuk menutup celah `CWE-178`.
+4. **Antarmuka Portal (`frontend/src/`):**
+   - Guard `isPortalAdmin` di `format.js`, rute `/laporan-admin` di `App.js`, menu sidebar `Daily Report Admin` di `AppLayout.jsx`, tombol pintas di `Dashboard.jsx`, dan halaman `AdminAutoReport.jsx` (bar kepatuhan CEO, filter Tanggal WIB/Area/Harian-MTD, editor Kendala & Tindak Lanjut, pengaturan Link Grup WA khusus CEO, pratinjau gelembung WA langsung, tombol **Kirim ke WhatsApp**, **Auto-Copy & Buka Grup WA**, **Salin Teks Saja**, **Simpan Laporan**, dan tabel riwayat tersimpan).
+
+### B. Bukti Verifikasi Lokal Pra-Push (23 Desember 2026)
+- **Full Backend Regression & E2E Suite (`npm --prefix backend test`, 20 berkas termasuk `tests/admin-auto-report.test.mjs`):** **121/121 pengujian LULUS 100%** (`0` gagal).
+- **Suite Keamanan & RBAC HTTP (`backend/tests/security-and-api.test.mjs` pada salinan disposable):** **LULUS 100%** (5/5 tahap).
+- **Build Produksi:** `frontend/` (`2607` modul, `AdminAutoReport` lazy `23,69 kB` / gzip `6,92 kB`) dan `landing/` (`1584` modul) **LULUS 100%**.
+- **Status VPS Hostinger:** Belum dideploy dari mesin lokal; serah-terima teknis disiapkan untuk Tim AI Agent VPS Hostinger via `lp-release` setelah GitHub Actions `validate.yml` (`event: push`) lulus dan menerbitkan artifact `runtime-release-<SHA>`.
