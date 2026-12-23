@@ -41,6 +41,7 @@ export const ROLE_LABEL = {
 };
 export const isAdmin = (u) => u && ["super_admin", "admin_ops", "admin_branch", "sales_manager"].includes(u.role);
 export const isCentralAdmin = (u) => u && (u.role === "super_admin" || u.role === "admin_ops");
+export const isPortalAdmin = (u) => Boolean(u && ["super_admin", "admin_ops", "admin_branch"].includes(u.role));
 
 export const COPYRIGHT_1 = "© Layanan Pensiunan";
 export const COPYRIGHT_2 = "";

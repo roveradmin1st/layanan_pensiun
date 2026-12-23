@@ -2,12 +2,12 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet, Send,
+  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet, Send, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { Logo, Copyright } from "../brand/Logo";
 import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
-import { isAdmin, ROLE_LABEL } from "../../lib/format";
+import { isAdmin, isPortalAdmin, ROLE_LABEL } from "../../lib/format";
 import InstallAppButton from "../pwa/InstallAppButton";
 
 const NAV = [
@@ -19,6 +19,7 @@ const NAV = [
   { to: "/simulasi", label: "Riwayat Simulasi", shortLabel: "Riwayat", icon: History },
   { to: "/progress", label: "List Progress Leads", shortLabel: "Progress", icon: ListChecks },
   { to: "/klaim", label: "Pengajuan Klaim", shortLabel: "Klaim", icon: Wallet },
+  { to: "/laporan-admin", label: "Daily Report Admin", shortLabel: "Report", icon: ClipboardList, portalAdminOnly: true },
   { to: "/pengguna", label: "Pengguna", shortLabel: "User", icon: UserCog, admin: true },
   { to: "/audit", label: "Audit Log", shortLabel: "Audit", icon: ShieldCheck, admin: true },
   { to: "/pengaturan", label: "Pengaturan", shortLabel: "Setting", icon: Settings },
@@ -37,6 +38,7 @@ function NavItems({ user, onNavigate }) {
     <nav className="flex flex-col gap-1" aria-label="Navigasi utama">
       {NAV.filter((n) => {
         if (n.to === "/audit") return ["super_admin", "admin_ops"].includes(user?.role);
+        if (n.portalAdminOnly) return isPortalAdmin(user);
         if (n.admin) return isAdmin(user);
         return true;
       }).map(({ to, label, icon: Icon }) => (

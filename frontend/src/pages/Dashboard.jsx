@@ -20,13 +20,14 @@ import {
   ArrowRight,
   ShieldCheck,
   Sparkles,
-  ChevronRight
+  ChevronRight,
+  ClipboardList
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatLeadContactInline, resolveLeadCityLabel } from "../components/leads/LeadContactDisplay";
 import ReferralLinkCard from "../components/leads/ReferralLinkCard";
 import { useAuth } from "../context/AuthContext";
-import { isAdmin, fmtDateTime, fmtDate, rp } from "../lib/format";
+import { isAdmin, isPortalAdmin, fmtDateTime, fmtDate, rp } from "../lib/format";
 import { PageHeader, CtaButton, Empty, StatusBadge, DashboardSkeleton } from "../components/common";
 import { Button } from "../components/ui/button";
 
@@ -96,6 +97,14 @@ function AdminDashboard({ d, user }) {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {isPortalAdmin(user) && (
+              <Button asChild variant="outline" className="border-[#351080]/30 bg-[#351080]/[0.05] text-[#351080] hover:bg-[#351080]/10 font-semibold" data-testid="quick-admin-report-button">
+                <Link to="/laporan-admin">
+                  <ClipboardList className="mr-2 h-4 w-4" />
+                  Daily Report Admin
+                </Link>
+              </Button>
+            )}
             <Button asChild variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-50" data-testid="quick-import-button">
               <Link to="/impor">
                 <Upload className="mr-2 h-4 w-4" />

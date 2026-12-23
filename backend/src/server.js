@@ -62,7 +62,12 @@ import {
   getUploadedFile,
   deleteUploadedFile,
   getAllUploadedFiles,
-  restoreUploadedFileFromBackup
+  restoreUploadedFileFromBackup,
+  upsertAdminDailyReport,
+  getAdminDailyReport,
+  listAdminDailyReports,
+  getAdminReportSetting,
+  setAdminReportSetting
 } from "./db/database.js";
 import crypto from "node:crypto";
 import { hashPassword, verifyPassword, passwordProblem, isDefaultPassword, PasswordServiceBusy } from "./security/passwords.js";
@@ -90,6 +95,19 @@ import {
   findActiveReferralOwner,
   isDirectSmOwnedLead
 } from "./utils/referral.js";
+import {
+  OPERATIONAL_ADMIN_ROLES,
+  PORTAL_ADMIN_ROLES,
+  SENT_CHANNELS,
+  buildAdminReportData,
+  formatAdminReportWhatsAppText,
+  normalizePeriodMode,
+  resolveAdminReportScope,
+  resolveDefaultAreaForAdmin,
+  sanitizeReportBullets,
+  validateReportDate,
+  validateWaGroupInviteUrl
+} from "./utils/admin-report-builder.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4000);
@@ -144,7 +162,7 @@ app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  if (!isPublicSurface(req) || req.path.startsWith("/api")) {
+  if (!isPublicSurface(req) || req.path.toLowerCase().startsWith("/api")) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
   }
   next();
@@ -166,9 +184,10 @@ function parseBoundedPageSize(raw, defaultSize = 10, maxSize = MAX_PAGE_SIZE) {
 // Public Surface Guard (Seam #1: isolates layananpensiunan.id from internal CRM & /api/*)
 app.use((req, res, next) => {
   if (!isPublicSurface(req)) return next();
-  if (req.path === "/api/public/leads" && req.method === "POST") return next();
-  if (req.path === "/api/public/config" && ["GET", "HEAD"].includes(req.method)) return next();
-  if (req.path.startsWith("/api")) {
+  const lowerPath = req.path.toLowerCase();
+  if (lowerPath === "/api/public/leads" && req.method === "POST") return next();
+  if (lowerPath === "/api/public/config" && ["GET", "HEAD"].includes(req.method)) return next();
+  if (lowerPath.startsWith("/api")) {
     return res.status(404).json({ detail: "Endpoint tidak ditemukan." });
   }
   if (!["GET", "HEAD"].includes(req.method)) {
@@ -232,7 +251,8 @@ function isAllowedCsrfOrigin(req, rawOrigin) {
 // CSRF Protection Middleware for internal /api/* mutations (POST/PUT/PATCH/DELETE)
 app.use((req, res, next) => {
   if (SAFE_HTTP_METHODS.has(req.method)) return next();
-  if (!req.path.startsWith("/api") || req.path.startsWith("/api/public/") || isPublicSurface(req)) {
+  const lowerPath = req.path.toLowerCase();
+  if (!lowerPath.startsWith("/api") || lowerPath.startsWith("/api/public/") || isPublicSurface(req)) {
     return next();
   }
   const secFetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
@@ -363,7 +383,7 @@ function requireAuth(req, res, next) {
   const user = getAuthUser(req);
   if (!user) return res.status(401).json({ detail: "Sesi berakhir atau belum login." });
   req.user = user;
-  if (user.must_change_password && !["/api/auth/me", "/api/auth/change-password"].includes(req.path)) {
+  if (user.must_change_password && !["/api/auth/me", "/api/auth/change-password"].includes(req.path.toLowerCase())) {
     return res.status(403).json({ error_code: "PASSWORD_CHANGE_REQUIRED", detail: "Perbarui kata sandi pribadi sebelum melanjutkan." });
   }
   next();
@@ -6842,6 +6862,291 @@ app.patch("/api/users/:id", requireAuth, requireRoles("super_admin", "admin_ops"
   res.json(sanitizeUser(target));
 }));
 
+// ============================================================================
+// ADMIN AUTO REPORT (DAILY REPORT ADMIN — WHATSAPP GRUP GENERATOR)
+// ============================================================================
+const WA_GROUP_SETTING_KEY = "wa_group_invite_url";
+
+function buildAdminComplianceList(store, actor, reportDate) {
+  const dailySaved = listAdminDailyReports({ reportDate, periodMode: "daily", limit: 200 });
+  const latestByAdmin = new Map();
+  for (const row of dailySaved) {
+    if (!latestByAdmin.has(row.admin_user_id)) {
+      latestByAdmin.set(row.admin_user_id, row);
+    }
+  }
+  const trackedAdmins = actor.role === "super_admin"
+    ? (store.users || []).filter((u) => u.active !== false && OPERATIONAL_ADMIN_ROLES.includes(u.role))
+    : [actor];
+
+  return trackedAdmins.map((u) => {
+    const saved = latestByAdmin.get(u.id) || null;
+    const defArea = resolveDefaultAreaForAdmin(u);
+    return {
+      id: u.id,
+      name: u.name,
+      role: u.role,
+      role_label: ROLE_LABEL[u.role] || u.role,
+      branch: normalizeBranch(u.branch || ""),
+      bank_scope: u.bank_scope || "all_bank",
+      area_label: saved?.area_label || defArea.areaLabel,
+      reported_today: Boolean(saved),
+      reported_at: saved?.updated_at || null,
+      sent_channel: saved?.sent_channel || null,
+      report_id: saved?.id || null
+    };
+  });
+}
+
+function buildAvailableAreasForAdminReport(store, actor) {
+  const set = new Set();
+  for (const u of store.users || []) {
+    if (u.active !== false && u.branch) {
+      const nb = normalizeBranch(u.branch);
+      if (nb && nb !== "HEAD OFFICE" && nb !== "PUSAT JAKARTA") set.add(nb);
+    }
+  }
+  for (const s of store.simulations || []) {
+    if (s.branch) {
+      const nb = normalizeBranch(s.branch);
+      if (nb && nb !== "HEAD OFFICE" && nb !== "PUSAT JAKARTA") set.add(nb);
+    }
+  }
+  for (const a of store.applications || []) {
+    if (a.branch) {
+      const nb = normalizeBranch(a.branch);
+      if (nb && nb !== "HEAD OFFICE" && nb !== "PUSAT JAKARTA") set.add(nb);
+    }
+  }
+  for (const b of MASTER_BRANCHES) {
+    if (b === "PEMATANGSIANTAR" || b === "NIAS" || b === "MEDAN") set.add(b);
+  }
+  const branches = Array.from(set).sort();
+  if (actor.role === "admin_branch") {
+    const locked = normalizeBranch(actor.branch || "");
+    return locked ? [{ key: locked, label: locked }] : [];
+  }
+  return [
+    { key: "ALL", label: "ALL AREA (Nasional)" },
+    ...branches.map((b) => ({ key: b, label: b }))
+  ];
+}
+
+app.get("/api/admin-reports/generate", requireAuth, requireRoles("super_admin", "admin_ops", "admin_branch"), (req, res) => {
+  const store = getStore();
+  const dateCheck = validateReportDate(req.query.date);
+  if (!dateCheck.ok) return res.status(400).json({ detail: dateCheck.error });
+  const reportDate = dateCheck.value;
+  const periodMode = normalizePeriodMode(req.query.period);
+
+  const scope = resolveAdminReportScope({
+    actor: req.user,
+    store,
+    requestedAdminId: req.query.admin_id,
+    requestedArea: req.query.area || req.query.branch
+  });
+
+  const generated = buildAdminReportData({ store, scope, reportDate, periodMode });
+  const savedReport = getAdminDailyReport({
+    reportDate,
+    periodMode,
+    adminUserId: scope.adminUserId,
+    areaKey: scope.areaKey
+  });
+
+  const kendala = savedReport?.kendala?.length ? savedReport.kendala : generated.auto_kendala;
+  const tindakLanjut = savedReport?.tindak_lanjut?.length ? savedReport.tindak_lanjut : generated.auto_tindak_lanjut;
+  const formattedText = formatAdminReportWhatsAppText({
+    dateLabel: generated.date_label,
+    adminName: generated.admin_name,
+    areaLabel: generated.area_label,
+    metrics: generated.metrics,
+    kendala,
+    tindakLanjut
+  });
+
+  const waSetting = getAdminReportSetting(WA_GROUP_SETTING_KEY);
+  const availableAdmins = req.user.role === "super_admin"
+    ? [
+        { id: "ALL_ADMINS", name: "GABUNGAN SEMUA ADMIN", role: "super_admin", role_label: "Rekap Gabungan", branch: "ALL", bank_scope: "all_bank" },
+        ...(store.users || [])
+          .filter((u) => u.active !== false && PORTAL_ADMIN_ROLES.includes(u.role))
+          .map((u) => ({
+            id: u.id,
+            name: u.name,
+            role: u.role,
+            role_label: ROLE_LABEL[u.role] || u.role,
+            branch: normalizeBranch(u.branch || ""),
+            bank_scope: u.bank_scope || "all_bank"
+          }))
+      ]
+    : [{
+        id: req.user.id,
+        name: req.user.name,
+        role: req.user.role,
+        role_label: ROLE_LABEL[req.user.role] || req.user.role,
+        branch: normalizeBranch(req.user.branch || ""),
+        bank_scope: req.user.bank_scope || "all_bank"
+      }];
+
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    report: {
+      ...generated,
+      kendala,
+      tindak_lanjut: tindakLanjut,
+      formatted_text: formattedText,
+      saved_report: savedReport
+        ? {
+            id: savedReport.id,
+            sent_channel: savedReport.sent_channel,
+            created_at: savedReport.created_at,
+            updated_at: savedReport.updated_at
+          }
+        : null
+    },
+    compliance: buildAdminComplianceList(store, req.user, reportDate),
+    available_admins: availableAdmins,
+    available_areas: buildAvailableAreasForAdminReport(store, req.user),
+    settings: {
+      wa_group_invite_url: waSetting?.setting_value || "",
+      updated_by_name: waSetting?.updated_by_name || null,
+      updated_at: waSetting?.updated_at || null
+    }
+  });
+});
+
+app.post("/api/admin-reports", requireAuth, requireRoles("super_admin", "admin_ops", "admin_branch"), (req, res) => {
+  const store = getStore();
+  const body = req.body || {};
+  const dateCheck = validateReportDate(body.report_date);
+  if (!dateCheck.ok) return res.status(400).json({ detail: dateCheck.error });
+  const reportDate = dateCheck.value;
+  const periodMode = normalizePeriodMode(body.period_mode);
+
+  const scope = resolveAdminReportScope({
+    actor: req.user,
+    store,
+    requestedAdminId: body.admin_id,
+    requestedArea: body.area || body.branch
+  });
+
+  const generated = buildAdminReportData({ store, scope, reportDate, periodMode });
+  const kendalaCheck = sanitizeReportBullets(
+    body.kendala !== undefined ? body.kendala : generated.auto_kendala,
+    ["Tidak ada kendala operasional"]
+  );
+  if (!kendalaCheck.ok) return res.status(400).json({ detail: kendalaCheck.error });
+
+  const tindakCheck = sanitizeReportBullets(
+    body.tindak_lanjut !== undefined ? body.tindak_lanjut : generated.auto_tindak_lanjut,
+    ["Monitoring simulasi masuk dan koordinasi pengajuan tim lapangan"]
+  );
+  if (!tindakCheck.ok) return res.status(400).json({ detail: tindakCheck.error });
+
+  const sentChannelRaw = String(body.sent_channel || "whatsapp_share").trim().toLowerCase();
+  const sentChannel = SENT_CHANNELS.includes(sentChannelRaw) ? sentChannelRaw : "whatsapp_share";
+
+  // Server always recomputes metrics and formatted text (ignores any client-submitted numbers)
+  const formattedText = formatAdminReportWhatsAppText({
+    dateLabel: generated.date_label,
+    adminName: generated.admin_name,
+    areaLabel: generated.area_label,
+    metrics: generated.metrics,
+    kendala: kendalaCheck.value,
+    tindakLanjut: tindakCheck.value
+  });
+
+  const saved = upsertAdminDailyReport({
+    report_date: reportDate,
+    period_mode: periodMode,
+    admin_user_id: scope.adminUserId,
+    admin_name: scope.adminName,
+    admin_role: scope.adminRole,
+    area_key: scope.areaKey,
+    area_label: scope.areaLabel,
+    bank_scope: scope.bankScope,
+    metrics: generated.metrics,
+    kendala: kendalaCheck.value,
+    tindak_lanjut: tindakCheck.value,
+    formatted_text: formattedText,
+    sent_channel: sentChannel
+  });
+
+  addAuditLog(
+    req.user,
+    "save_admin_daily_report",
+    saved.id,
+    `Menyimpan Daily Report Admin ${scope.adminName} (${reportDate} • ${periodMode} • ${scope.areaLabel} • ${sentChannel})`,
+    req.ip
+  );
+
+  res.json({
+    report: {
+      ...generated,
+      kendala: saved.kendala,
+      tindak_lanjut: saved.tindak_lanjut,
+      formatted_text: saved.formatted_text,
+      saved_report: {
+        id: saved.id,
+        sent_channel: saved.sent_channel,
+        created_at: saved.created_at,
+        updated_at: saved.updated_at
+      }
+    },
+    saved_report: saved,
+    compliance: buildAdminComplianceList(store, req.user, reportDate)
+  });
+});
+
+app.get("/api/admin-reports/history", requireAuth, requireRoles("super_admin", "admin_ops", "admin_branch"), (req, res) => {
+  const store = getStore();
+  const limit = parseBoundedPageSize(req.query.limit, 30, 100);
+  const rawDate = String(req.query.date || "").trim();
+  let filterDate = null;
+  if (rawDate) {
+    const dc = validateReportDate(rawDate);
+    if (!dc.ok) return res.status(400).json({ detail: dc.error });
+    filterDate = dc.value;
+  }
+
+  let adminUserId = req.user.id;
+  if (req.user.role === "super_admin") {
+    adminUserId = String(req.query.admin_id || "").trim() || null;
+  } else if (req.query.admin_id && String(req.query.admin_id).trim() !== req.user.id) {
+    return res.status(403).json({
+      error_code: "ADMIN_REPORT_FORBIDDEN_IDOR",
+      detail: "Anda hanya dapat melihat riwayat laporan harian akun Anda sendiri."
+    });
+  }
+
+  const items = listAdminDailyReports({ reportDate: filterDate, adminUserId, limit });
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ items, total: items.length });
+});
+
+app.put("/api/admin-reports/settings", requireAuth, requireRoles("super_admin"), (req, res) => {
+  const check = validateWaGroupInviteUrl(req.body?.wa_group_invite_url);
+  if (!check.ok) return res.status(400).json({ detail: check.error });
+  const updated = setAdminReportSetting({
+    settingKey: WA_GROUP_SETTING_KEY,
+    settingValue: check.value,
+    user: req.user
+  });
+  addAuditLog(
+    req.user,
+    "update_admin_report_settings",
+    WA_GROUP_SETTING_KEY,
+    check.value ? "Memperbarui link grup WhatsApp Daily Report Admin" : "Menghapus link grup WhatsApp Daily Report Admin",
+    req.ip
+  );
+  res.json({
+    wa_group_invite_url: updated.setting_value,
+    updated_by_name: updated.updated_by_name,
+    updated_at: updated.updated_at
+  });
+});
+
 app.get("/api/audit-logs", requireAuth, requireRoles("super_admin", "admin_ops"), (req, res) => {
   const store = getStore();
   const { q, action } = req.query;
@@ -6961,7 +7266,7 @@ const landingStaticMiddleware = express.static(LANDING_DIST, {
 
 app.use((req, res, next) => {
   if (!isPublicSurface(req)) return next();
-  if (req.path.startsWith("/api")) return next();
+  if (req.path.toLowerCase().startsWith("/api")) return next();
   if (!fs.existsSync(LANDING_DIST)) {
     return res.status(404).send("Landing page build belum tersedia.");
   }
@@ -6999,7 +7304,7 @@ if (fs.existsSync(FRONTEND_DIST)) {
     })
   );
   app.get("*", (req, res, next) => {
-    if (req.path.startsWith("/api")) return next();
+    if (req.path.toLowerCase().startsWith("/api")) return next();
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     res.sendFile(path.join(FRONTEND_DIST, "index.html"));
   });

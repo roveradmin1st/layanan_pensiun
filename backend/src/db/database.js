@@ -52,6 +52,33 @@ if (IS_PROD) {
   db.exec(`
     PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS audit_events (id TEXT PRIMARY KEY,surface TEXT NOT NULL,user_id TEXT NOT NULL,user_name TEXT NOT NULL,role TEXT NOT NULL,action TEXT NOT NULL,entity TEXT NOT NULL,detail TEXT NOT NULL,ip TEXT NOT NULL,created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS admin_daily_reports (
+      id TEXT PRIMARY KEY,
+      report_date TEXT NOT NULL,
+      period_mode TEXT NOT NULL DEFAULT 'daily',
+      admin_user_id TEXT NOT NULL,
+      admin_name TEXT NOT NULL,
+      admin_role TEXT NOT NULL,
+      area_key TEXT NOT NULL,
+      area_label TEXT NOT NULL,
+      bank_scope TEXT NOT NULL,
+      metrics_json TEXT NOT NULL,
+      kendala_json TEXT NOT NULL,
+      tindak_lanjut_json TEXT NOT NULL,
+      formatted_text TEXT NOT NULL,
+      sent_channel TEXT NOT NULL DEFAULT 'whatsapp',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(report_date, period_mode, admin_user_id, area_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_daily_reports_date ON admin_daily_reports(report_date);
+    CREATE TABLE IF NOT EXISTS admin_report_settings (
+      setting_key TEXT PRIMARY KEY,
+      setting_value TEXT NOT NULL,
+      updated_by_id TEXT NOT NULL,
+      updated_by_name TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 } else {
   db.exec(`
@@ -59,6 +86,33 @@ if (IS_PROD) {
     CREATE TABLE IF NOT EXISTS kv_store (collection TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS uploaded_files (id TEXT PRIMARY KEY,filename TEXT NOT NULL,mime_type TEXT NOT NULL,data BLOB NOT NULL,created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit_events (id TEXT PRIMARY KEY,surface TEXT NOT NULL,user_id TEXT NOT NULL,user_name TEXT NOT NULL,role TEXT NOT NULL,action TEXT NOT NULL,entity TEXT NOT NULL,detail TEXT NOT NULL,ip TEXT NOT NULL,created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS admin_daily_reports (
+      id TEXT PRIMARY KEY,
+      report_date TEXT NOT NULL,
+      period_mode TEXT NOT NULL DEFAULT 'daily',
+      admin_user_id TEXT NOT NULL,
+      admin_name TEXT NOT NULL,
+      admin_role TEXT NOT NULL,
+      area_key TEXT NOT NULL,
+      area_label TEXT NOT NULL,
+      bank_scope TEXT NOT NULL,
+      metrics_json TEXT NOT NULL,
+      kendala_json TEXT NOT NULL,
+      tindak_lanjut_json TEXT NOT NULL,
+      formatted_text TEXT NOT NULL,
+      sent_channel TEXT NOT NULL DEFAULT 'whatsapp',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(report_date, period_mode, admin_user_id, area_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_daily_reports_date ON admin_daily_reports(report_date);
+    CREATE TABLE IF NOT EXISTS admin_report_settings (
+      setting_key TEXT PRIMARY KEY,
+      setting_value TEXT NOT NULL,
+      updated_by_id TEXT NOT NULL,
+      updated_by_name TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 }
 
@@ -1505,5 +1559,160 @@ export function restoreUploadedFileFromBackup(id, filename, mimeType, dataBase64
     VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET filename = excluded.filename, mime_type = excluded.mime_type, data = excluded.data, created_at = excluded.created_at
   `).run(id, filename, mimeType, buffer, createdAt || new Date().toISOString());
+}
+
+// ============================================================================
+// ADMIN DAILY REPORT TABLES (Isolated from kv_store.enterprise_state)
+// ============================================================================
+function parseAdminDailyReportRow(row) {
+  if (!row) return null;
+  let metrics = {};
+  let kendala = [];
+  let tindak_lanjut = [];
+  try { metrics = JSON.parse(row.metrics_json || "{}"); } catch { metrics = {}; }
+  try { kendala = JSON.parse(row.kendala_json || "[]"); } catch { kendala = []; }
+  try { tindak_lanjut = JSON.parse(row.tindak_lanjut_json || "[]"); } catch { tindak_lanjut = []; }
+  return {
+    id: row.id,
+    report_date: row.report_date,
+    period_mode: row.period_mode,
+    admin_user_id: row.admin_user_id,
+    admin_name: row.admin_name,
+    admin_role: row.admin_role,
+    area_key: row.area_key,
+    area_label: row.area_label,
+    bank_scope: row.bank_scope,
+    metrics,
+    kendala: Array.isArray(kendala) ? kendala : [],
+    tindak_lanjut: Array.isArray(tindak_lanjut) ? tindak_lanjut : [],
+    formatted_text: row.formatted_text,
+    sent_channel: row.sent_channel,
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
+export function upsertAdminDailyReport(entry) {
+  const now = new Date().toISOString();
+  const id = entry.id || `adr-${crypto.randomUUID()}`;
+  const reportDate = String(entry.report_date || "");
+  const periodMode = entry.period_mode === "mtd" ? "mtd" : "daily";
+  const adminUserId = String(entry.admin_user_id || "");
+  const areaKey = String(entry.area_key || "ALL");
+
+  db.prepare(`
+    INSERT INTO admin_daily_reports (
+      id, report_date, period_mode, admin_user_id, admin_name, admin_role,
+      area_key, area_label, bank_scope, metrics_json, kendala_json, tindak_lanjut_json,
+      formatted_text, sent_channel, created_at, updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(report_date, period_mode, admin_user_id, area_key) DO UPDATE SET
+      admin_name = excluded.admin_name,
+      admin_role = excluded.admin_role,
+      area_label = excluded.area_label,
+      bank_scope = excluded.bank_scope,
+      metrics_json = excluded.metrics_json,
+      kendala_json = excluded.kendala_json,
+      tindak_lanjut_json = excluded.tindak_lanjut_json,
+      formatted_text = excluded.formatted_text,
+      sent_channel = excluded.sent_channel,
+      updated_at = excluded.updated_at
+  `).run(
+    id,
+    reportDate,
+    periodMode,
+    adminUserId,
+    String(entry.admin_name || ""),
+    String(entry.admin_role || ""),
+    areaKey,
+    String(entry.area_label || ""),
+    String(entry.bank_scope || "all_bank"),
+    JSON.stringify(entry.metrics || {}),
+    JSON.stringify(Array.isArray(entry.kendala) ? entry.kendala : []),
+    JSON.stringify(Array.isArray(entry.tindak_lanjut) ? entry.tindak_lanjut : []),
+    String(entry.formatted_text || ""),
+    String(entry.sent_channel || "whatsapp_share"),
+    now,
+    now
+  );
+
+  return getAdminDailyReport({ reportDate, periodMode, adminUserId, areaKey });
+}
+
+export function getAdminDailyReport({ reportDate, periodMode = "daily", adminUserId, areaKey }) {
+  const row = db.prepare(`
+    SELECT id, report_date, period_mode, admin_user_id, admin_name, admin_role,
+           area_key, area_label, bank_scope, metrics_json, kendala_json, tindak_lanjut_json,
+           formatted_text, sent_channel, created_at, updated_at
+    FROM admin_daily_reports
+    WHERE report_date = ? AND period_mode = ? AND admin_user_id = ? AND area_key = ?
+    LIMIT 1
+  `).get(
+    String(reportDate || ""),
+    periodMode === "mtd" ? "mtd" : "daily",
+    String(adminUserId || ""),
+    String(areaKey || "ALL")
+  );
+  return parseAdminDailyReportRow(row);
+}
+
+export function listAdminDailyReports({ reportDate = null, periodMode = null, adminUserId = null, limit = 100 } = {}) {
+  const safeLimit = Math.min(200, Math.max(1, Number.parseInt(String(limit || 100), 10) || 100));
+  const where = [];
+  const params = [];
+  if (reportDate) {
+    where.push("report_date = ?");
+    params.push(String(reportDate));
+  }
+  if (periodMode) {
+    where.push("period_mode = ?");
+    params.push(periodMode === "mtd" ? "mtd" : "daily");
+  }
+  if (adminUserId) {
+    where.push("admin_user_id = ?");
+    params.push(String(adminUserId));
+  }
+  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const rows = db.prepare(`
+    SELECT id, report_date, period_mode, admin_user_id, admin_name, admin_role,
+           area_key, area_label, bank_scope, metrics_json, kendala_json, tindak_lanjut_json,
+           formatted_text, sent_channel, created_at, updated_at
+    FROM admin_daily_reports
+    ${whereSql}
+    ORDER BY report_date DESC, updated_at DESC
+    LIMIT ?
+  `).all(...params, safeLimit);
+  return rows.map(parseAdminDailyReportRow);
+}
+
+export function getAdminReportSetting(settingKey) {
+  const row = db.prepare(`
+    SELECT setting_key, setting_value, updated_by_id, updated_by_name, updated_at
+    FROM admin_report_settings
+    WHERE setting_key = ?
+    LIMIT 1
+  `).get(String(settingKey || ""));
+  return row || null;
+}
+
+export function setAdminReportSetting({ settingKey, settingValue, user }) {
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO admin_report_settings (setting_key, setting_value, updated_by_id, updated_by_name, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(setting_key) DO UPDATE SET
+      setting_value = excluded.setting_value,
+      updated_by_id = excluded.updated_by_id,
+      updated_by_name = excluded.updated_by_name,
+      updated_at = excluded.updated_at
+  `).run(
+    String(settingKey || ""),
+    String(settingValue ?? ""),
+    String(user?.id || "system"),
+    String(user?.name || "System"),
+    now
+  );
+  return getAdminReportSetting(settingKey);
 }
 

@@ -5,7 +5,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import AppLayout from "./components/layout/AppLayout";
 import Login from "./pages/Login";
 import InstallGate from "./pages/InstallGate";
-import { isAdmin } from "./lib/format";
+import { isAdmin, isPortalAdmin } from "./lib/format";
 import { isStandalonePwa } from "./lib/api";
 import { applyPendingAppUpdate } from "./lib/pwa";
 import { Logo } from "./components/brand/Logo";
@@ -25,6 +25,7 @@ const Progress = lazy(() => import("./pages/Progress"));
 const Claims = lazy(() => import("./pages/Claims"));
 const UsersPage = lazy(() => import("./pages/Users"));
 const AuditLog = lazy(() => import("./pages/AuditLog"));
+const AdminAutoReport = lazy(() => import("./pages/AdminAutoReport"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 
 function Splash() {
@@ -52,12 +53,13 @@ function RouteFallback() {
   );
 }
 
-function Protected({ admin, centralOnly, children }) {
+function Protected({ admin, centralOnly, portalAdminOnly, children }) {
   const { user } = useAuth();
   if (user === null) return <Splash />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.must_change_password) return <PasswordChangeGate />;
   if (centralOnly && !["super_admin", "admin_ops"].includes(user.role)) return <Navigate to="/dashboard" replace />;
+  if (portalAdminOnly && !isPortalAdmin(user)) return <Navigate to="/dashboard" replace />;
   if (admin && !isAdmin(user)) return <Navigate to="/dashboard" replace />;
   return children;
 }
@@ -153,6 +155,7 @@ export default function App() {
                 <Route path="/simulasi" element={<Simulations />} />
                 <Route path="/progress" element={<Progress />} />
                 <Route path="/klaim" element={<Claims />} />
+                <Route path="/laporan-admin" element={<Protected portalAdminOnly><AdminAutoReport /></Protected>} />
                 <Route path="/pengguna" element={<Protected admin><UsersPage /></Protected>} />
                 <Route path="/audit" element={<Protected centralOnly><AuditLog /></Protected>} />
                 <Route path="/pengaturan" element={<SettingsPage />} />
