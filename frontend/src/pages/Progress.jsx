@@ -1,83 +1,277 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Search, Loader2, Check, FileUp, FileText, AlertTriangle } from "lucide-react";
-import { api, errMsg, openFile } from "../lib/api";
+import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive, Plus, Save, FileClock } from "lucide-react";
+import { api, errMsg, openFile, downloadFile } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { fmtDate, fmtDateTime, isAdmin, rp } from "../lib/format";
-import { PageHeader, Pager, Empty, DesktopTable, MobileList, ListCard, FilterBar } from "../components/common";
+import { PageHeader, Pager, Empty, DesktopTable, MobileList, ListCard, FilterBar, CtaButton } from "../components/common";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
 import { Button } from "../components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import CurrencyInput from "../components/calc/CurrencyInput";
 
-const STAGE_OPTS = [["", "Semua tahap"], ["upload_dokumen", "Upload Dokumen"], ["pengajuan_bank", "Pengajuan ke Bank"], ["verifikasi_bank", "Verifikasi Bank"],
+const STAGE_OPTS = [["", "Semua tahap"], ["draft", "Draft Pengajuan"], ["upload_dokumen", "Upload Dokumen"], ["pengajuan_bank", "Pengajuan ke Bank"], ["verifikasi_bank", "Verifikasi Bank"],
   ["approval_bank", "Approval Bank"], ["penjadwalan_akad", "Penjadwalan Akad"], ["akad_nasabah", "Akad Nasabah"], ["booking_live", "Booking/Live"], ["ditolak", "Ditolak Bank"]];
-const PARTY = { marketing: "Marketing", admin_ops: "Admin Operasional", super_admin: "Super Admin" };
-const sel = "h-10 rounded-md border border-input bg-white px-3 text-sm";
+const PARTY = {
+  marketing: "Marketing",
+  admin_ops: "Admin Operasional",
+  admin_branch: "Admin Cabang/Mitra",
+  sales_manager: "Sales Manager",
+  super_admin: "Super Admin"
+};
+const sel = "h-10 w-full max-w-full rounded-md border border-input bg-white px-3 text-sm sm:w-auto";
+
+function isDirectSmApp(app) {
+  if (!app) return false;
+  if (app.owner_type === "sales_manager") return true;
+  if (app.owner_type === "marketing") return false;
+  return Boolean(app.sales_manager_id && (!app.marketing_id || app.marketing_id === app.sales_manager_id));
+}
 
 export const PendingBadge = ({ app }) => {
   if (app.rejected) return <span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">DITOLAK BANK</span>;
   const p = app.pending;
-  if (!p && app.stage === "booking_live") return <span className="rounded-md bg-[#078D67] px-2 py-0.5 text-xs font-semibold text-white">BOOKING/LIVE</span>;
+  if (app.is_draft || p?.type === "draft") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900"
+        data-testid="badge-app-draft"
+      >
+        <FileClock className="h-3 w-3" />
+        DRAFT PENGAJUAN
+      </span>
+    );
+  }
+  if (!p && app.stage === "booking_live") {
+    if (app.claim?.status === "PAID") {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#078D67] px-2.5 py-0.5 text-xs font-bold text-white shadow-sm" data-testid="badge-booking-paid">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-200" />
+          BOOKING • PAID
+        </span>
+      );
+    }
+    if (app.claim?.status) {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-md bg-[#5720B8] px-2 py-0.5 text-xs font-semibold text-white">
+          BOOKING • {app.claim.status}
+        </span>
+      );
+    }
+    return <span className="rounded-md bg-[#078D67] px-2 py-0.5 text-xs font-semibold text-white">BOOKING/LIVE</span>;
+  }
   if (!p) return <span className="rounded-md bg-[#078D67]/10 px-2 py-0.5 text-xs font-semibold text-[#078D67]">Diproses bank</span>;
   const cls = p.type === "revisi" ? "bg-[#F28A19]/12 text-[#B5620A]" : p.type === "validate" ? "bg-red-50 text-red-700" : "bg-[#5720B8]/10 text-[#5720B8]";
   return <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${cls}`}>{p.type.replace("_", " ").toUpperCase()} • {PARTY[p.party]}</span>;
 };
 
-export const StageTracker = ({ app }) => (
-  <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="stage-tracker">
-    {app.stages.map((s, i) => {
-      const done = i < app.stage_index || (i === app.stage_index && s.key === "booking_live");
-      const cur = i === app.stage_index;
-      return (
-        <li key={s.key} className={`rounded-lg border px-3 py-2 text-[11px] font-semibold ${done ? "border-[#078D67]/30 bg-[#078D67]/8 text-[#078D67]" : cur ? (app.rejected ? "border-red-300 bg-red-50 text-red-700" : "border-[#5720B8] bg-[#5720B8]/8 text-[#351080]") : "border-slate-200 text-slate-400"}`} data-testid={`stage-${s.key}`}>
-          <span className="flex items-center gap-1">{done && <Check className="h-3 w-3" />}{i + 1}. {s.label}</span>
-          {app.stage_data?.[s.key] && <span className="mt-0.5 block font-normal">{app.stage_data[s.key].by_name} • {fmtDate(app.stage_data[s.key].date || app.stage_data[s.key].at)}</span>}
-        </li>
-      );
-    })}
-  </ol>
-);
+export const StageTracker = ({ app }) => {
+  const normalStages = (app.stages || []).filter((s) => s.key !== "ditolak");
+  return (
+    <div className="space-y-3" data-testid="stage-tracker">
+      {app.rejected && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+          <div>
+            <p className="font-bold text-red-800">Pengajuan Ditolak Bank</p>
+            <p className="mt-0.5 text-red-700">{app.reject_reason || "Tidak ada rincian alasan penolakan."}</p>
+          </div>
+        </div>
+      )}
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {normalStages.map((s, i) => {
+          const done = i < app.stage_index || (i === app.stage_index && s.key === "booking_live");
+          const cur = i === app.stage_index && !done;
+          return (
+            <li
+              key={s.key}
+              className={`flex flex-col justify-between rounded-xl border p-2.5 text-xs transition ${
+                done
+                  ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+                  : cur
+                  ? app.rejected
+                    ? "border-red-300 bg-red-50 text-red-700"
+                    : "border-[#5720B8] bg-[#5720B8]/10 text-[#351080] shadow-sm"
+                  : "border-slate-200 bg-slate-50/60 text-slate-400"
+              }`}
+              data-testid={`stage-${s.key}`}
+            >
+              <div className="flex items-center gap-1.5 font-bold">
+                {done && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
+                <span className="truncate">{i + 1}. {s.label}</span>
+              </div>
+              <div className="mt-2 border-t border-slate-100/80 pt-1.5 text-[10px] leading-tight">
+                {app.stage_data?.[s.key] ? (
+                  <>
+                    <p className="truncate font-medium text-slate-700" title={app.stage_data[s.key].by_name}>
+                      {app.stage_data[s.key].by_name}
+                    </p>
+                    <p className="text-slate-400 mt-0.5">
+                      {fmtDate(app.stage_data[s.key].date || app.stage_data[s.key].at)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-slate-400 font-normal">Belum diproses</p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+};
 
 function DocChecklist({ app, admin, canUpload, onChanged }) {
   const ref = useRef();
   const [target, setTarget] = useState(null);
+  const [viewed, setViewed] = useState({});
+  const [downloadingZip, setDownloadingZip] = useState(false);
+
+  const viewDocument = async (doc) => {
+    try {
+      const proof = await openFile(`/applications/${app.id}/documents/${doc.key}`, {
+        title: `${doc.label} (${doc.group})`,
+        reviewActions: admin && doc.filename && !app.rejected && app.stage !== "booking_live" ? {
+          onAccept: () => review(doc.key, "diterima"),
+          onReject: () => review(doc.key, "ditolak")
+        } : null
+      });
+      if (proof.version !== Math.max(1, doc.versions || 1)) {
+        onChanged();
+        toast.info("Versi dokumen sudah berubah. Buka kembali berkas terbaru setelah daftar diperbarui.");
+        return;
+      }
+      setViewed((old) => ({ ...old, [doc.key]: proof }));
+    } catch (e) { toast.error(errMsg(e)); }
+  };
+
   const upload = async (file) => {
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".pdf")) { toast.error("Format dokumen harus PDF"); return; }
+    if (!/\.(pdf|jpg|jpeg|png)$/i.test(file.name)) { toast.error("Format dokumen harus PDF, JPG, atau PNG"); return; }
     const fd = new FormData();
     fd.append("file", file);
     try { await api.post(`/applications/${app.id}/documents/${target}`, fd); toast.success("Dokumen diunggah"); onChanged(); } catch (e) { toast.error(errMsg(e)); } finally { ref.current.value = ""; }
   };
+
   const review = async (key, status) => {
     const note = status === "ditolak" ? window.prompt("Catatan revisi dokumen (wajib):") : "";
     if (status === "ditolak" && !note) return;
-    try { await api.post(`/applications/${app.id}/documents/${key}/review`, { status, note }); toast.success(status === "ditolak" ? "Dokumen ditandai perlu revisi" : "Dokumen diterima"); onChanged(); } catch (e) { toast.error(errMsg(e)); }
+    const doc = app.checklist.find((d) => d.key === key);
+    const proof = viewed[key];
+    if (status === "diterima" && (!proof?.sha256 || proof.version !== Math.max(1, doc?.versions || 1))) return toast.error("Buka dan periksa berkas terbaru sebelum menyetujui.");
+    try { await api.post(`/applications/${app.id}/documents/${key}/review`, { status, note, expected_version: proof?.version || Math.max(1, doc?.versions || 1), expected_sha256: proof?.sha256 }); toast.success(status === "ditolak" ? "Dokumen ditandai perlu revisi" : "Dokumen diterima"); onChanged(); } catch (e) { toast.error(errMsg(e)); }
   };
-  const done = app.checklist.filter((d) => ["diunggah", "diterima"].includes(d.status)).length;
+
+  const downloadAllZip = async () => {
+    setDownloadingZip(true);
+    try {
+      const cleanLeadName = (app.lead_name || "NASABAH").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const cleanAppNo = (app.app_no || "APP").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const zipName = `Dokumen_Pengajuan_${cleanLeadName}_${cleanAppNo}.zip`;
+      await downloadFile(`/applications/${app.id}/documents-zip`, zipName);
+      toast.success("Dokumen pengajuan berhasil diunduh (.zip)");
+    } catch (e) {
+      toast.error(errMsg(e, "Gagal mengunduh berkas ZIP dokumen."));
+    } finally {
+      setDownloadingZip(false);
+    }
+  };
+
+  const totalDocs = app.checklist.length;
+  const uploadedDocs = app.checklist.filter((d) => Boolean(d.filename)).length;
+  const acceptedDocs = app.checklist.filter((d) => d.status === "diterima").length;
+  const rejectedDocs = app.checklist.filter((d) => d.status === "ditolak").length;
+
   return (
     <div data-testid="doc-checklist">
-      <input ref={ref} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => upload(e.target.files[0])} data-testid="app-doc-file-input" />
-      <p className="mb-2 text-xs text-slate-500" data-testid="doc-progress">Kelengkapan: <b className="text-[#17223B]">{done}/{app.checklist.length}</b> dokumen (PDF)</p>
-      <ul className="divide-y rounded-lg border">
+      <input ref={ref} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => upload(e.target.files[0])} data-testid="app-doc-file-input" />
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-500" data-testid="doc-progress">
+          Kelengkapan Berkas: <b className="font-semibold text-slate-800">{uploadedDocs}/{totalDocs}</b> Diunggah • <b className="font-semibold text-[#078D67]">{acceptedDocs}/{totalDocs}</b> Diterima
+          {rejectedDocs > 0 && <span className="ml-2 font-semibold text-red-600">• {rejectedDocs} Perlu Revisi</span>}
+        </p>
+        {admin && uploadedDocs > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={downloadingZip}
+            onClick={downloadAllZip}
+            data-testid="download-all-zip"
+            className="h-8 gap-1.5 border-slate-300 font-semibold text-[#351080] hover:bg-[#351080]/5 text-xs"
+          >
+            {downloadingZip ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Archive className="h-3.5 w-3.5" />}
+            <span>Unduh Semua (.zip)</span>
+          </Button>
+        )}
+      </div>
+
+      <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
         {app.checklist.map((d) => (
-          <li key={d.key} className="flex flex-col gap-2 px-3 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid={`doc-row-${d.key}`}>
-            <div className="min-w-0">
-              <p className="font-medium text-[#17223B]">{d.label} <span className="text-[11px] font-normal text-slate-400">• {d.group}</span></p>
-              {d.filename ? <button onClick={() => openFile(`/applications/${app.id}/documents/${d.key}`)} className="flex items-center gap-1 text-xs text-[#5720B8] hover:underline"><FileText className="h-3 w-3" />{d.filename} • {fmtDateTime(d.uploaded_at)}{d.versions > 1 && ` • v${d.versions}`}</button>
-                : <p className="text-xs text-slate-400">Belum diunggah</p>}
-              {d.status === "ditolak" && <p className="text-xs text-red-600">Revisi: {d.note}</p>}
+          <li key={d.key} className="flex flex-col gap-2 p-3 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid={`doc-row-${d.key}`}>
+            <div className="min-w-0 flex-1 pr-2">
+              <p className="font-semibold text-[#17223B]">
+                {d.label} <span className="text-[11px] font-normal text-slate-400">• {d.group}</span>
+              </p>
+              {d.filename ? (
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                  <button
+                    onClick={() => viewDocument(d)}
+                    className="flex max-w-[280px] items-center gap-1 truncate font-medium text-[#5720B8] hover:underline"
+                    title={d.filename}
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{d.filename}</span>
+                  </button>
+                  <span className="text-slate-400">•</span>
+                  <span className="whitespace-nowrap">{fmtDateTime(d.uploaded_at)}</span>
+                  {d.versions > 1 && (
+                    <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-medium text-slate-600">
+                      v{d.versions}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-0.5 text-xs text-slate-400">Belum diunggah</p>
+              )}
+              {d.status === "ditolak" && <p className="mt-1 text-xs font-semibold text-red-600">Revisi: {d.note}</p>}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${d.status === "diterima" ? "bg-[#078D67]/10 text-[#078D67]" : d.status === "ditolak" ? "bg-red-50 text-red-700" : d.status ? "bg-[#5720B8]/10 text-[#5720B8]" : "bg-slate-100 text-slate-500"}`}>{d.status || "kosong"}</span>
-              {canUpload && <Button size="sm" variant="outline" onClick={() => { setTarget(d.key); ref.current.click(); }} data-testid={`upload-${d.key}`}><FileUp className="h-3.5 w-3.5" /></Button>}
-              {admin && d.status && app.stage === "upload_dokumen" && <>
-                <Button size="sm" variant="ghost" className="text-[#078D67]" onClick={() => review(d.key, "diterima")} data-testid={`accept-${d.key}`}>Terima</Button>
-                <Button size="sm" variant="ghost" className="text-red-600" onClick={() => review(d.key, "ditolak")} data-testid={`reject-${d.key}`}>Tolak</Button>
-              </>}
+            <div className="flex shrink-0 items-center gap-2">
+              <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                d.status === "diterima"
+                  ? "bg-[#078D67]/10 text-[#078D67]"
+                  : d.status === "ditolak"
+                  ? "bg-red-50 text-red-700"
+                  : d.status
+                  ? "bg-[#5720B8]/10 text-[#5720B8]"
+                  : "bg-slate-100 text-slate-500"
+              }`}>
+                {d.status ? d.status.toUpperCase() : "KOSONG"}
+              </span>
+              {canUpload && (
+                <Button size="sm" variant="outline" onClick={() => { setTarget(d.key); ref.current.click(); }} data-testid={`upload-${d.key}`} title="Unggah PDF" className="h-8 px-2.5">
+                  <FileUp className="h-3.5 w-3.5" />
+                </Button>
+              )}
+              {admin && d.filename && !app.rejected && app.stage !== "booking_live" && (
+                <>
+                  {d.status !== "diterima" && (
+                    <Button size="sm" variant="ghost" className="h-8 text-[#078D67] hover:bg-emerald-50 px-2 font-medium" onClick={() => review(d.key, "diterima")} title="Buka berkas terbaru untuk diperiksa, lalu pilih Terima" data-testid={`accept-${d.key}`}>
+                      Terima
+                    </Button>
+                  )}
+                  {d.status !== "ditolak" && (
+                    <Button size="sm" variant="ghost" className="h-8 text-red-600 hover:bg-red-50 px-2 font-medium" onClick={() => review(d.key, "ditolak")} data-testid={`reject-${d.key}`}>
+                      Tolak
+                    </Button>
+                  )}
+                </>
+              )}
             </div>
           </li>
         ))}
@@ -90,22 +284,69 @@ function ActionPanel({ app, user, onChanged }) {
   const [v, setV] = useState({ note: "", process_date: new Date().toISOString().slice(0, 10), ref_no: "", booking_date: "", credit_no: "" });
   const [busy, setBusy] = useState(false);
   const role = user.role, p = app.pending || {};
+  const isOpsOrAdmin = ["super_admin", "admin_ops", "admin_branch"].includes(role);
+  const isMarketingOrSm = ["marketing", "sales_manager"].includes(role);
+  const directSm = isDirectSmApp(app);
+
+  const totalDocs = app.checklist?.length || 0;
+  const uploadedDocs = (app.checklist || []).filter((d) => Boolean(d.filename)).length;
+  const acceptedDocs = (app.checklist || []).filter((d) => d.status === "diterima").length;
+  const rejectedDocs = (app.checklist || []).filter((d) => d.status === "ditolak").length;
+  const allUploaded = totalDocs > 0 && uploadedDocs === totalDocs && rejectedDocs === 0;
+  const allAccepted = totalDocs > 0 && acceptedDocs === totalDocs;
+
   const run = async (action, confirmMsg) => {
+    if (action === "submit") {
+      if (!Number(app.plafond) || Number(app.plafond) <= 0 || !Number(app.tenor) || Number(app.tenor) <= 0) {
+        return toast.error("Lengkapi nominal Plafond dan Tenor pada formulir draft pengajuan terlebih dahulu.");
+      }
+      if (!allUploaded) {
+        if (rejectedDocs > 0) {
+          return toast.error("Tidak dapat mengajukan: masih ada dokumen berstatus ditolak yang perlu diperbaiki.");
+        }
+        return toast.error(`Tidak dapat mengajukan: masih ada ${totalDocs - uploadedDocs} dokumen yang belum diunggah.`);
+      }
+    }
+    if (action === "forward" && !allAccepted) {
+      return toast.error(`Pengajuan belum dapat diteruskan ke bank: ${totalDocs - acceptedDocs} dari ${totalDocs} dokumen belum disetujui.`);
+    }
     if (confirmMsg && !window.confirm(confirmMsg)) return;
     setBusy(true);
-    try { await api.post(`/applications/${app.id}/action`, { action, ...v }); toast.success("Status pengajuan diperbarui"); setV({ ...v, note: "" }); onChanged(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+    try {
+      await api.post(`/applications/${app.id}/action`, { action, ...v });
+      toast.success("Status pengajuan diperbarui");
+      setV({ ...v, note: "" });
+      onChanged();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
   };
   const acts = [];
   const pre = app.stage === "upload_dokumen";
-  if (app.rejected) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Ditolak bank: {app.reject_reason}</p>;
-  if (pre && p.party === "marketing" && (role === "marketing" || isAdmin(user))) acts.push(["submit", "Ajukan untuk Pemeriksaan", "bg-[#351080]"]);
-  if (isAdmin(user) && pre && !["validate", "pemeriksaan_validate"].includes(p.type)) acts.push(["request_revision", "Kembalikan ke Marketing (Revisi)", "bg-[#F28A19]"]);
-  if (isAdmin(user) && pre && p.party === "admin_ops" && p.type === "pemeriksaan") acts.push(["forward", `Teruskan ke ${app.bank_name}`, "bg-[#078D67]", `Teruskan pengajuan ke ${app.bank_name}?`]);
-  if (role === "super_admin" && !["validate", "pemeriksaan_validate"].includes(p.type) && app.stage !== "booking_live") acts.push(["validate", "Validate (kembalikan ke Admin Ops)", "bg-red-600"]);
-  if (role === "admin_ops" && p.type === "validate") acts.push(["resolve_validate", "Tandai Validate Sudah Diperbaiki", "bg-[#351080]"]);
-  if (role === "super_admin" && p.type === "pemeriksaan_validate") acts.push(["accept_validate", "Terima Perbaikan Validate", "bg-[#078D67]"]);
+  const isDraftApp = Boolean(app.is_draft || p.type === "draft");
+  if (app.rejected) return <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Ditolak bank: {app.reject_reason}</p>;
+  if ((pre || p.type === "revisi" || isDraftApp) && ["marketing", "sales_manager"].includes(p.party) && (isMarketingOrSm || isOpsOrAdmin)) {
+    acts.push(["submit", "Ajukan untuk Pemeriksaan", "bg-[#351080]"]);
+  }
+  if (isOpsOrAdmin && pre && !isDraftApp && !["validate", "pemeriksaan_validate"].includes(p.type)) {
+    acts.push(["request_revision", directSm ? "Kembalikan ke Sales Manager (Revisi)" : "Kembalikan ke Marketing (Revisi)", "bg-[#F28A19]"]);
+  }
+  if (isOpsOrAdmin && pre && !isDraftApp && p.party === "admin_ops" && p.type === "pemeriksaan") {
+    acts.push(["forward", `Teruskan ke ${app.bank_name}`, "bg-[#078D67]", `Teruskan pengajuan ke ${app.bank_name}?`]);
+  }
+  if (role === "super_admin" && !["validate", "pemeriksaan_validate"].includes(p.type) && app.stage !== "booking_live") {
+    acts.push(["validate", "Validate (kembalikan ke Admin Ops)", "bg-red-600"]);
+  }
+  if (role === "admin_ops" && p.type === "validate") {
+    acts.push(["resolve_validate", "Tandai Validate Sudah Diperbaiki", "bg-[#351080]"]);
+  }
+  if (role === "super_admin" && p.type === "pemeriksaan_validate") {
+    acts.push(["accept_validate", "Terima Perbaikan Validate", "bg-[#078D67]"]);
+  }
   const nextIdx = app.stage_index + 1;
-  if (isAdmin(user) && app.stage_index >= 2 && nextIdx < app.stages.length && !app.pending) {
+  if (isOpsOrAdmin && app.stage_index >= 2 && nextIdx < app.stages.length && !app.pending) {
     acts.push(["advance", `Lanjut ke ${app.stages[nextIdx].label}`, "bg-[#5720B8]", `Konfirmasi tahap ${app.stages[nextIdx].label} telah benar-benar terjadi?`]);
     acts.push(["reject_bank", "Ditolak Bank", "bg-red-600", "Tandai pengajuan ditolak bank?"]);
   }
@@ -124,38 +365,664 @@ function ActionPanel({ app, user, onChanged }) {
         </>}
       </div>}
       <div className="flex flex-wrap gap-2">
-        {acts.map(([a, label, cls, conf]) => <Button key={a} disabled={busy} onClick={() => run(a, conf)} className={`${cls} text-white hover:opacity-90`} data-testid={`action-${a}`}>{label}</Button>)}
+        {acts.map(([a, label, cls, conf]) => <Button key={a} disabled={busy} onClick={() => run(a, conf)} className={`${cls} text-white hover:opacity-90 font-medium`} data-testid={`action-${a}`}>{label}</Button>)}
       </div>
     </div>
   );
 }
 
-function AppDetail({ appId, onClose, onChanged }) {
+function DraftFormEditor({ app, banks, onSaved }) {
+  const snap = app?.lead_snapshot || {};
+  const [form, setForm] = useState({
+    lead_name: app.lead_name || snap.name || "",
+    mobile_phone: snap.mobile_phone || snap.phone || "",
+    telephone: snap.telephone || "",
+    city: snap.city || "",
+    nopen: snap.nopen || "",
+    nip: snap.nip || "",
+    birth_date: snap.birth_date ? String(snap.birth_date).slice(0, 10) : "",
+    pension_salary: snap.pension_salary || "",
+    bank_key: app.bank_key || "ams2",
+    dapem: app.dapem || "TASPEN",
+    debtor_type: app.debtor_type || "Pensiun",
+    plafond: app.plafond || "",
+    tenor: app.tenor || "",
+    draft_notes: app.draft_notes || ""
+  });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const s = app?.lead_snapshot || {};
+    setForm({
+      lead_name: app.lead_name || s.name || "",
+      mobile_phone: s.mobile_phone || s.phone || "",
+      telephone: s.telephone || "",
+      city: s.city || "",
+      nopen: s.nopen || "",
+      nip: s.nip || "",
+      birth_date: s.birth_date ? String(s.birth_date).slice(0, 10) : "",
+      pension_salary: s.pension_salary || "",
+      bank_key: app.bank_key || "ams2",
+      dapem: app.dapem || "TASPEN",
+      debtor_type: app.debtor_type || "Pensiun",
+      plafond: app.plafond || "",
+      tenor: app.tenor || "",
+      draft_notes: app.draft_notes || ""
+    });
+  }, [app.id, app.updated_at, app.plafond, app.tenor, app.draft_notes]);
+
+  const handleSaveDraft = async (e) => {
+    e.preventDefault();
+    if (!String(form.lead_name || "").trim() || String(form.lead_name).trim().length < 2) {
+      return toast.error("Nama calon nasabah minimal 2 karakter.");
+    }
+    setBusy(true);
+    try {
+      await api.patch(`/applications/${app.id}/draft`, {
+        lead_name: form.lead_name.trim(),
+        mobile_phone: form.mobile_phone.trim(),
+        telephone: form.telephone.trim(),
+        city: form.city.trim(),
+        nopen: form.nopen.trim(),
+        nip: form.nip.trim(),
+        birth_date: form.birth_date || undefined,
+        pension_salary: form.pension_salary !== "" ? Number(String(form.pension_salary).replace(/\D/g, "")) : undefined,
+        ...(app.sim_id
+          ? {}
+          : {
+              bank_key: form.bank_key,
+              dapem: form.dapem,
+              debtor_type: form.debtor_type.trim() || "Pensiun",
+              plafond: form.plafond !== "" ? Number(String(form.plafond).replace(/\D/g, "")) : 0,
+              tenor: form.tenor !== "" ? Number(String(form.tenor).replace(/\D/g, "")) : 0
+            }),
+        draft_notes: form.draft_notes.trim(),
+        mark_as_draft: true
+      });
+      toast.success("Progres pengajuan berhasil disimpan sebagai Draft (Save as Draft).");
+      onSaved();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSaveDraft}
+      className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4"
+      data-testid="app-draft-form"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="flex items-center gap-1.5 font-display text-sm font-bold text-amber-950">
+            <FileClock className="h-4 w-4 text-amber-700" />
+            Form Data &amp; Catatan Pengajuan (Save as Draft)
+          </p>
+          <p className="text-[11px] text-amber-800">
+            Simpan progres pengisian sementara saat berkas nasabah belum lengkap, lalu lanjutkan kapan saja tanpa input ulang.
+          </p>
+        </div>
+        {app.sim_id && (
+          <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+            Terikat Simulasi Final
+          </span>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1 sm:col-span-2">
+          <Label className="text-xs">Nama Lengkap Calon Nasabah *</Label>
+          <Input
+            value={form.lead_name}
+            onChange={(e) => setForm({ ...form, lead_name: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-name"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">No. HP / WhatsApp</Label>
+          <Input
+            value={form.mobile_phone}
+            onChange={(e) => setForm({ ...form, mobile_phone: e.target.value })}
+            placeholder="0812xxxxxxxx"
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-mobile"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Kota / Domisili</Label>
+          <Input
+            value={form.city}
+            onChange={(e) => setForm({ ...form, city: e.target.value })}
+            placeholder="Contoh: Gunungsitoli / Medan"
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-city"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">NOPEN</Label>
+          <Input
+            value={form.nopen}
+            onChange={(e) => setForm({ ...form, nopen: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-nopen"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">NIP</Label>
+          <Input
+            value={form.nip}
+            onChange={(e) => setForm({ ...form, nip: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-nip"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Tanggal Lahir</Label>
+          <Input
+            type="date"
+            value={form.birth_date}
+            onChange={(e) => setForm({ ...form, birth_date: e.target.value })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-birth"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Gaji Pensiun (Rp)</Label>
+          <CurrencyInput
+            value={form.pension_salary}
+            onChange={(v) => setForm({ ...form, pension_salary: v })}
+            className="h-9 bg-white text-xs"
+            data-testid="draft-app-salary"
+          />
+        </div>
+
+        {!app.sim_id && (
+          <>
+            <div className="space-y-1">
+              <Label className="text-xs">Mitra Bank</Label>
+              <select
+                value={form.bank_key}
+                onChange={(e) => setForm({ ...form, bank_key: e.target.value })}
+                className="h-9 w-full rounded-md border border-input bg-white px-2.5 text-xs"
+                data-testid="draft-app-bank"
+              >
+                {(banks?.length ? banks : [{ key: form.bank_key, name: app.bank_name || form.bank_key }]).map((b) => (
+                  <option key={b.key} value={b.key}>{b.full_name || b.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Dapem &amp; Kategori</Label>
+              <div className="flex gap-1.5">
+                <select
+                  value={form.dapem}
+                  onChange={(e) => setForm({ ...form, dapem: e.target.value })}
+                  className="h-9 w-28 rounded-md border border-input bg-white px-2 text-xs"
+                  data-testid="draft-app-dapem"
+                >
+                  <option value="TASPEN">TASPEN</option>
+                  <option value="ASABRI">ASABRI</option>
+                </select>
+                <Input
+                  value={form.debtor_type}
+                  onChange={(e) => setForm({ ...form, debtor_type: e.target.value })}
+                  placeholder="Pensiun / Prapensiun"
+                  className="h-9 flex-1 bg-white text-xs"
+                  data-testid="draft-app-debtor-type"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Rencana Plafond (Rp)</Label>
+              <CurrencyInput
+                value={form.plafond}
+                onChange={(v) => setForm({ ...form, plafond: v })}
+                className="h-9 bg-white text-xs"
+                data-testid="draft-app-plafond"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Rencana Tenor (Bulan)</Label>
+              <Input
+                inputMode="numeric"
+                value={form.tenor}
+                onChange={(e) => setForm({ ...form, tenor: e.target.value.replace(/\D/g, "") })}
+                placeholder="Contoh: 120"
+                className="h-9 bg-white text-xs"
+                data-testid="draft-app-tenor"
+              />
+            </div>
+          </>
+        )}
+
+        <div className="space-y-1 sm:col-span-2">
+          <Label className="text-xs">Catatan Kelengkapan / Progres Draft</Label>
+          <Textarea
+            rows={2}
+            value={form.draft_notes}
+            onChange={(e) => setForm({ ...form, draft_notes: e.target.value })}
+            placeholder="Contoh: Menunggu foto SK Pensiun asli dan buku tabungan dari nasabah besok pagi..."
+            className="bg-white text-xs"
+            data-testid="draft-app-notes"
+          />
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <Button
+          type="submit"
+          disabled={busy}
+          className="h-9 bg-amber-600 text-xs font-bold text-white hover:bg-amber-700"
+          data-testid="app-save-draft-button"
+        >
+          {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
+          Simpan sebagai Draft
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function NewAppDraftDialog({ open, onOpenChange, user, banks, prefillLeadId, onCreated }) {
+  const isBsiOnly = String(user?.bank_scope || "").toLowerCase() === "bsi_only";
+  const defaultBank = isBsiOnly ? "bsi_prapen" : (banks?.[0]?.key || "ams2");
+  const [v, setV] = useState({
+    lead_id: "",
+    lead_name: "",
+    mobile_phone: "",
+    city: "",
+    nopen: "",
+    nip: "",
+    birth_date: "",
+    pension_salary: "",
+    bank_key: defaultBank,
+    dapem: "TASPEN",
+    debtor_type: "Pensiun",
+    plafond: "",
+    tenor: "",
+    draft_notes: ""
+  });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setV((prev) => ({ ...prev, bank_key: isBsiOnly ? "bsi_prapen" : (prev.bank_key || defaultBank) }));
+    if (prefillLeadId) {
+      api
+        .get(`/leads/${prefillLeadId}`)
+        .then(({ data }) => {
+          setV((prev) => ({
+            ...prev,
+            lead_id: data.id,
+            lead_name: data.name || "",
+            mobile_phone: data.mobile_phone || data.phone || "",
+            city: data.city || "",
+            nopen: data.nopen || "",
+            nip: data.nip || "",
+            birth_date: data.birth_date ? String(data.birth_date).slice(0, 10) : "",
+            pension_salary: data.pension_salary || "",
+            draft_notes: prev.draft_notes || "Draft pengajuan dimulai dari data leads (kelengkapan berkas menyusul)."
+          }));
+        })
+        .catch(() => {});
+    }
+  }, [open, prefillLeadId, isBsiOnly, defaultBank]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!v.lead_name.trim() || v.lead_name.trim().length < 2) {
+      return toast.error("Minimal Nama Lengkap Calon Nasabah wajib diisi.");
+    }
+    setBusy(true);
+    try {
+      const { data } = await api.post("/applications/draft", {
+        lead_id: v.lead_id || undefined,
+        lead_name: v.lead_name.trim(),
+        mobile_phone: v.mobile_phone.trim(),
+        city: v.city.trim(),
+        nopen: v.nopen.trim(),
+        nip: v.nip.trim(),
+        birth_date: v.birth_date || undefined,
+        pension_salary: v.pension_salary ? Number(String(v.pension_salary).replace(/\D/g, "")) : undefined,
+        bank_key: isBsiOnly ? "bsi_prapen" : v.bank_key,
+        dapem: v.dapem,
+        debtor_type: v.debtor_type.trim() || "Pensiun",
+        plafond: v.plafond ? Number(String(v.plafond).replace(/\D/g, "")) : 0,
+        tenor: v.tenor ? Number(String(v.tenor).replace(/\D/g, "")) : 0,
+        draft_notes: v.draft_notes.trim()
+      });
+      toast.success(`Draft Pengajuan ${data.app_no} berhasil disimpan. Lanjutkan pengisian atau unggah berkas kapan saja.`);
+      setV({
+        lead_id: "",
+        lead_name: "",
+        mobile_phone: "",
+        city: "",
+        nopen: "",
+        nip: "",
+        birth_date: "",
+        pension_salary: "",
+        bank_key: defaultBank,
+        dapem: "TASPEN",
+        debtor_type: "Pensiun",
+        plafond: "",
+        tenor: "",
+        draft_notes: ""
+      });
+      onOpenChange(false);
+      onCreated(data);
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto bg-white p-6" data-testid="new-app-draft-dialog">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 font-display text-base font-bold text-[#17223B]">
+            <FileClock className="h-5 w-5 text-amber-600" />
+            Buat Pengajuan Baru (Save as Draft)
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-500">
+            Cukup isi nama calon nasabah dan data yang sudah tersedia saat ini. Sisa data serta 8 dokumen KYC dapat dilengkapi bertahap tanpa input ulang.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={submit} className="grid gap-3 pt-2 sm:grid-cols-2">
+          <div className="space-y-1 sm:col-span-2">
+            <Label className="text-xs font-semibold">Nama Lengkap Calon Nasabah *</Label>
+            <Input
+              required
+              value={v.lead_name}
+              onChange={(e) => setV({ ...v, lead_name: e.target.value })}
+              placeholder="Contoh: H. Ahmad Fauzi"
+              data-testid="new-draft-name"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">No. HP / WhatsApp</Label>
+            <Input
+              value={v.mobile_phone}
+              onChange={(e) => setV({ ...v, mobile_phone: e.target.value })}
+              placeholder="0812xxxxxxxx"
+              data-testid="new-draft-phone"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Kota / Domisili</Label>
+            <Input
+              value={v.city}
+              onChange={(e) => setV({ ...v, city: e.target.value })}
+              placeholder="Contoh: Gunungsitoli"
+              data-testid="new-draft-city"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">NOPEN (Opsional)</Label>
+            <Input
+              value={v.nopen}
+              onChange={(e) => setV({ ...v, nopen: e.target.value })}
+              data-testid="new-draft-nopen"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Tanggal Lahir (Opsional)</Label>
+            <Input
+              type="date"
+              value={v.birth_date}
+              onChange={(e) => setV({ ...v, birth_date: e.target.value })}
+              data-testid="new-draft-birth"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Mitra Bank Target</Label>
+            <select
+              value={isBsiOnly ? "bsi_prapen" : v.bank_key}
+              disabled={isBsiOnly}
+              onChange={(e) => setV({ ...v, bank_key: e.target.value })}
+              className="h-10 w-full rounded-md border border-input bg-white px-3 text-xs disabled:bg-slate-50"
+              data-testid="new-draft-bank"
+            >
+              {(banks?.length ? banks : [{ key: "ams2", name: "KSP AMS2" }]).map((b) => (
+                <option key={b.key} value={b.key}>{b.full_name || b.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Dapem</Label>
+            <select
+              value={v.dapem}
+              onChange={(e) => setV({ ...v, dapem: e.target.value })}
+              className="h-10 w-full rounded-md border border-input bg-white px-3 text-xs"
+              data-testid="new-draft-dapem"
+            >
+              <option value="TASPEN">TASPEN</option>
+              <option value="ASABRI">ASABRI</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Rencana Plafond (Opsional)</Label>
+            <CurrencyInput
+              value={v.plafond}
+              onChange={(n) => setV({ ...v, plafond: n })}
+              data-testid="new-draft-plafond"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Rencana Tenor / Bulan (Opsional)</Label>
+            <Input
+              inputMode="numeric"
+              value={v.tenor}
+              onChange={(e) => setV({ ...v, tenor: e.target.value.replace(/\D/g, "") })}
+              placeholder="Contoh: 120"
+              data-testid="new-draft-tenor"
+            />
+          </div>
+          <div className="space-y-1 sm:col-span-2">
+            <Label className="text-xs">Catatan Kelengkapan Dokumen / Progres</Label>
+            <Textarea
+              rows={2}
+              value={v.draft_notes}
+              onChange={(e) => setV({ ...v, draft_notes: e.target.value })}
+              placeholder="Contoh: Nasabah setuju pengajuan, KTP sudah diterima, SK Pensiun menyusul..."
+              data-testid="new-draft-notes"
+            />
+          </div>
+          <DialogFooter className="sm:col-span-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              disabled={busy}
+              className="bg-amber-600 text-white hover:bg-amber-700 font-bold"
+              data-testid="submit-new-app-draft-btn"
+            >
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Simpan sebagai Draft
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AppDetail({ appId, banks, onClose, onChanged }) {
   const { user } = useAuth();
   const [app, setApp] = useState(null);
   const load = useCallback(() => appId && api.get(`/applications/${appId}`).then((r) => setApp(r.data)).catch((e) => { toast.error(errMsg(e)); onClose(); }), [appId, onClose]);
   useEffect(() => { setApp(null); load(); }, [load]);
   const changed = () => { load(); onChanged(); };
-  const canUpload = app && app.stage === "upload_dokumen" && !app.rejected && (isAdmin(user) || app.pending?.party === "marketing");
+  const canReview = ["super_admin", "admin_ops", "admin_branch"].includes(user?.role);
+  const isFieldUploader = ["marketing", "sales_manager"].includes(user?.role);
+  const directSm = isDirectSmApp(app);
+  const canUpload =
+    Boolean(app) &&
+    !app.rejected &&
+    app.stage !== "booking_live" &&
+    (
+      (canReview && app.stage === "upload_dokumen") ||
+      (isFieldUploader && (app.stage === "upload_dokumen" || ["marketing", "sales_manager"].includes(app.pending?.party) || ["revisi", "draft"].includes(app.pending?.type)))
+    );
+  const canEditDraft =
+    Boolean(app) &&
+    !app.rejected &&
+    app.stage === "upload_dokumen" &&
+    !(isFieldUploader && app.pending?.party === "admin_ops" && app.pending?.type === "pemeriksaan");
   return (
     <Sheet open={!!appId} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto bg-white sm:max-w-2xl" data-testid="app-detail-sheet">
         {!app ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#5720B8]" /></div> : (
           <div className="space-y-6">
-            <SheetHeader className="text-left">
-              <p className="lp-eyebrow">{app.app_no} • {app.bank_name}</p>
-              <SheetTitle className="font-display text-2xl text-[#17223B]" data-testid="app-detail-name">{app.lead_name}</SheetTitle>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><PendingBadge app={app} /><span>{app.debtor_type}{app.dapem && ` • ${app.dapem}`}</span><span>• {app.marketing_name} • {app.branch}</span><span>• {rp(app.plafond)} / {app.tenor} bln</span></div>
+            <SheetHeader className="text-left border-b border-slate-100 pb-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs font-bold text-[#5720B8]">{app.app_no}</span>
+                <PendingBadge app={app} />
+              </div>
+              <SheetTitle className="font-display text-2xl font-bold uppercase text-[#17223B]" data-testid="app-detail-name">
+                {app.lead_name}
+              </SheetTitle>
+
+              {/* Stat & Info Cards */}
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Plafond Pengajuan</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#17223B] lp-num">{rp(app.plafond)}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Tenor Kredit</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#17223B]">{app.tenor} Bulan</p>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Mitra Pembiayaan</p>
+                  <p className="mt-0.5 truncate text-xs font-bold text-slate-800" title={app.bank_name}>{app.bank_name}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    {directSm ? "Pemilik Data / Cabang" : "Marketing / Cabang"}
+                  </p>
+                  <p
+                    className="mt-0.5 truncate text-xs font-bold text-slate-800"
+                    title={directSm ? `Milik SM: ${app.sales_manager_name || "-"} (${app.branch})` : `${app.marketing_name} (${app.branch})`}
+                    data-testid="app-detail-owner"
+                  >
+                    {directSm
+                      ? `Milik SM: ${app.sales_manager_name || "Sales Manager"} • ${app.branch}`
+                      : `${app.marketing_name} ${app.sales_manager_name ? `(SM: ${app.sales_manager_name})` : ""} • ${app.branch}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                {directSm ? (
+                  <span className="rounded-md bg-purple-100 px-2.5 py-1 text-xs font-bold text-[#351080]" data-testid="badge-owner-sm">
+                    Milik Sales Manager{app.sales_manager_name ? `: ${app.sales_manager_name}` : ""}
+                  </span>
+                ) : user?.role === "sales_manager" ? (
+                  <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-[#078D67]" data-testid="badge-sm-team-backup">
+                    Milik Tim Marketing: {app.marketing_name} (SM Dapat Bantu Upload)
+                  </span>
+                ) : null}
+                <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  {app.debtor_type}
+                </span>
+                {app.dapem && (
+                  <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                    Dapem: <b>{app.dapem}</b>
+                  </span>
+                )}
+              </div>
             </SheetHeader>
-            {app.pending?.note && <div className="flex gap-2 rounded-lg border border-[#F28A19]/30 bg-[#F28A19]/8 p-3 text-sm text-[#9A5200]" data-testid="pending-note"><AlertTriangle className="h-4 w-4 shrink-0" /><span><b>{PARTY[app.pending.party]}</b> perlu menindaklanjuti: {app.pending.note}</span></div>}
-            <StageTracker app={app} />
-            {app.booking && <p className="text-sm" data-testid="booking-info">Booking: <b>{fmtDate(app.booking.date)}</b> • No. kredit <b>{app.booking.credit_no}</b> • dikonfirmasi {app.booking.confirmed_by}</p>}
-            <div><p className="mb-2 font-display text-sm font-bold">Dokumen Calon Debitur</p><DocChecklist app={app} admin={isAdmin(user)} canUpload={canUpload} onChanged={changed} /></div>
-            <div className="rounded-xl border p-4"><p className="mb-3 font-display text-sm font-bold">Tindakan</p><ActionPanel app={app} user={user} onChanged={changed} /></div>
-            <div><p className="mb-3 font-display text-sm font-bold">Riwayat Aktivitas</p>
-              <ul className="space-y-3" data-testid="app-history">{[...app.history].reverse().map((h) => (
-                <li key={h.id} className="border-l-2 border-[#5720B8]/30 pl-3 text-sm"><p className="text-[#17223B]"><b className="capitalize">{h.action.replaceAll("_", " ")}</b>{h.note && ` — ${h.note}`}</p>
-                  <p className="text-[11px] text-slate-400">{h.user_name} ({PARTY[h.role]}) • {fmtDateTime(h.at)}</p></li>))}</ul></div>
+
+            {app.pending?.note && (
+              <div className="flex gap-2.5 rounded-xl border border-[#F28A19]/30 bg-[#F28A19]/8 p-3.5 text-sm text-[#9A5200]" data-testid="pending-note">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">{PARTY[app.pending.party] || "Petugas"} perlu menindaklanjuti:</span>
+                  <p className="mt-0.5">{app.pending.note}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <p className="font-display text-sm font-bold text-[#17223B]">Progres 7 Tahapan Pengajuan</p>
+              <StageTracker app={app} />
+            </div>
+
+            {app.booking && (
+              <div className="space-y-2" data-testid="booking-info">
+                <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs text-emerald-900">
+                  <div className="rounded-full bg-emerald-200/70 p-1 text-emerald-800 shrink-0 mt-0.5">
+                    <Check className="h-4 w-4" />
+                  </div>
+                  <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Tanggal Booking</span>
+                      <b className="mt-0.5 block text-xs font-bold text-emerald-950">{fmtDate(app.booking.date)}</b>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Nomor Kredit Bank</span>
+                      <b className="mt-0.5 block font-mono text-xs font-bold text-emerald-950">{app.booking.credit_no}</b>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Dikonfirmasi Oleh</span>
+                      <b className="mt-0.5 block truncate text-xs font-bold text-emerald-950" title={app.booking.confirmed_by}>{app.booking.confirmed_by}</b>
+                    </div>
+                  </div>
+                </div>
+                {app.claim && (
+                  <div className="flex items-center justify-between rounded-lg border border-emerald-100 bg-white px-3 py-2 text-xs">
+                    <span className="text-slate-600 font-medium">
+                      Status Insentif Marketing:
+                    </span>
+                    <span className={`font-bold px-2 py-0.5 rounded text-[11px] ${
+                      app.claim.status === "PAID"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-purple-100 text-purple-800"
+                    }`}>
+                      {app.claim.status === "PAID" ? "LUNAS (PAID)" : app.claim.status} • {app.claim.amount_fixed && app.claim.amount != null ? rp(app.claim.amount) : "Menunggu penetapan Admin"}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {canEditDraft && (
+              <DraftFormEditor app={app} banks={banks} onSaved={changed} />
+            )}
+
+            <div className="space-y-2">
+              <p className="font-display text-sm font-bold text-[#17223B]">Dokumen Calon Debitur</p>
+              <DocChecklist app={app} admin={canReview} canUpload={canUpload} onChanged={changed} />
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+              <p className="font-display text-sm font-bold text-[#17223B]">Tindakan Tahapan</p>
+              <ActionPanel app={app} user={user} onChanged={changed} />
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-display text-sm font-bold text-[#17223B]">Riwayat Aktivitas</p>
+              <ul className="space-y-2.5" data-testid="app-history">
+                {[...app.history].reverse().map((h) => (
+                  <li key={h.id} className="border-l-2 border-[#5720B8]/40 pl-3 text-sm">
+                    <p className="text-[#17223B]">
+                      <b className="capitalize font-semibold">{h.action.replaceAll("_", " ")}</b>
+                      {h.note && ` — ${h.note}`}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {h.user_name} ({PARTY[h.role] || h.role}) • {fmtDateTime(h.at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
       </SheetContent>
@@ -165,11 +1032,31 @@ function AppDetail({ appId, onClose, onChanged }) {
 
 export default function Progress() {
   const { user } = useAuth();
-  const [sp] = useSearchParams();
-  const [f, setF] = useState({ q: "", stage: "", branch: "", date_from: "", date_to: "" });
+  const [sp, setSp] = useSearchParams();
+  const [f, setF] = useState({ q: "", stage: sp.get("stage") || "", branch: "", date_from: "", date_to: "" });
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
+  const [banks, setBanks] = useState([]);
   const [openId, setOpenId] = useState(sp.get("app"));
+  const [newDraftOpen, setNewDraftOpen] = useState(Boolean(sp.get("new_draft_lead")));
+  const [prefillLeadId, setPrefillLeadId] = useState(sp.get("new_draft_lead") || "");
+
+  useEffect(() => {
+    api.get("/banks").then((r) => setBanks((r.data?.banks || []).filter((b) => b.supported !== false))).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const urlStage = sp.get("stage") || "";
+    const urlApp = sp.get("app");
+    const urlDraftLead = sp.get("new_draft_lead") || "";
+    if (urlApp) setOpenId(urlApp);
+    if (urlDraftLead) {
+      setPrefillLeadId(urlDraftLead);
+      setNewDraftOpen(true);
+    }
+    setF((prev) => (prev.stage === urlStage ? prev : { ...prev, stage: urlStage }));
+  }, [sp]);
+
   const load = useCallback(() => api.get("/applications", { params: { ...f, page, page_size: 10 } }).then((r) => setData(r.data)), [f, page]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
   const set = (k, v) => { setF((p) => ({ ...p, [k]: v })); setPage(1); };
@@ -177,8 +1064,47 @@ export default function Progress() {
 
   return (
     <div>
-      <PageHeader eyebrow="Pengajuan" title="List Progress Leads" desc={user.role === "marketing" ? "Progress pengajuan calon debitur milik Anda." : user.role === "admin_ops" ? `Pengajuan marketing cabang ${user.branch}.` : "Seluruh pengajuan di semua cabang."} />
-      <div className="lp-card">
+      <PageHeader
+        eyebrow="Pengajuan"
+        title="List Progress Leads"
+        desc={
+          user.bank_scope === "bsi_only"
+            ? `Pengajuan pembiayaan khusus Bank Syariah Indonesia (BSI) di Cabang ${user.branch || "Anda"}.`
+            : user.role === "marketing"
+            ? "Progress pengajuan calon debitur milik Anda."
+            : user.role === "sales_manager"
+            ? `Progress pengajuan mandiri milik Anda serta tim marketing binaan Anda (${user.name}) di Cabang ${user.branch || "Anda"}.`
+            : user.role === "admin_branch"
+            ? `Pengajuan seluruh mitra bank di Cabang ${user.branch || "Anda"}.`
+            : user.role === "admin_ops"
+            ? `Pengajuan operasional seluruh cabang.`
+            : "Seluruh pengajuan di semua cabang."
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {user.bank_scope === "bsi_only" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#078D67]" data-testid="scope-badge-bsi">
+                <span className="h-2 w-2 rounded-full bg-[#078D67] animate-pulse" />
+                Otoritas: Khusus Bank Syariah Indonesia (BSI)
+              </span>
+            ) : user.role === "admin_branch" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700" data-testid="scope-badge-all">
+                Otoritas: Multi Mitra (All Bank)
+              </span>
+            ) : null}
+            <CtaButton
+              type="button"
+              onClick={() => { setPrefillLeadId(""); setNewDraftOpen(true); }}
+              className="h-10 text-xs"
+              data-testid="new-app-draft-button"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Buat Draft Pengajuan
+            </CtaButton>
+          </div>
+        }
+      />
+      <div className="lp-card overflow-hidden">
         <FilterBar>
           <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -193,16 +1119,16 @@ export default function Progress() {
           <select className={sel} value={f.stage} onChange={(e) => set("stage", e.target.value)} data-testid="progress-stage-filter">
             {STAGE_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
-          {user.role === "super_admin" && (
+          {["super_admin", "admin_ops"].includes(user.role) && (
             <select className={sel} value={f.branch} onChange={(e) => set("branch", e.target.value)} data-testid="progress-branch-filter">
               <option value="">Semua cabang</option>
               {(data?.branches || []).map((b) => <option key={b}>{b}</option>)}
             </select>
           )}
-          <div className="flex items-center gap-2">
-            <Input type="date" className="h-10 w-full sm:w-auto" value={f.date_from} onChange={(e) => set("date_from", e.target.value)} aria-label="Dari tanggal" data-testid="progress-date-from" />
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:flex sm:w-auto">
+            <Input type="date" className="h-10 min-w-0 w-full px-2 text-xs sm:w-auto sm:px-3 sm:text-sm" value={f.date_from} onChange={(e) => set("date_from", e.target.value)} aria-label="Dari tanggal" data-testid="progress-date-from" />
             <span className="text-xs text-slate-400">s/d</span>
-            <Input type="date" className="h-10 w-full sm:w-auto" value={f.date_to} onChange={(e) => set("date_to", e.target.value)} aria-label="Sampai tanggal" data-testid="progress-date-to" />
+            <Input type="date" className="h-10 min-w-0 w-full px-2 text-xs sm:w-auto sm:px-3 sm:text-sm" value={f.date_to} onChange={(e) => set("date_to", e.target.value)} aria-label="Sampai tanggal" data-testid="progress-date-to" />
           </div>
         </FilterBar>
 
@@ -211,16 +1137,16 @@ export default function Progress() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>ID</TableHead>
-                <TableHead>Calon Nasabah</TableHead>
-                {user.role !== "marketing" && <TableHead>Marketing</TableHead>}
-                <TableHead>Cabang</TableHead>
-                <TableHead>Bank Mitra</TableHead>
-                <TableHead>Jenis</TableHead>
-                <TableHead>Tgl Pengajuan</TableHead>
-                <TableHead>Tahap</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Catatan</TableHead>
+                <TableHead className="w-[130px] whitespace-nowrap">ID Pengajuan</TableHead>
+                <TableHead className="min-w-[150px]">Calon Nasabah</TableHead>
+                <TableHead className="w-[160px] whitespace-nowrap">Tahap Proses</TableHead>
+                <TableHead className="w-[140px] whitespace-nowrap">Status</TableHead>
+                <TableHead className="w-[140px] whitespace-nowrap">Plafond & Tenor</TableHead>
+                <TableHead className="w-[160px]">Bank Mitra</TableHead>
+                {user.role !== "marketing" && <TableHead className="w-[140px]">Marketing</TableHead>}
+                <TableHead className="w-[110px] whitespace-nowrap">Cabang</TableHead>
+                <TableHead className="w-[110px] whitespace-nowrap">Tgl Masuk</TableHead>
+                <TableHead className="min-w-[160px]">Catatan / Alasan</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -231,24 +1157,76 @@ export default function Progress() {
                   onClick={() => setOpenId(a.id)}
                   data-testid={`progress-row-${a.id}`}
                 >
-                  <TableCell className="text-xs font-semibold text-[#351080]">
+                  <TableCell className="whitespace-nowrap font-mono text-xs font-bold text-[#351080]">
                     {a.app_no}
-                    <span className="block font-normal text-slate-400">Lead {a.lead_id.slice(0, 8)}</span>
                   </TableCell>
-                  <TableCell className="font-semibold text-[#17223B]">{a.lead_name}</TableCell>
-                  {user.role !== "marketing" && <TableCell>{a.marketing_name}</TableCell>}
-                  <TableCell>{a.branch}</TableCell>
-                  <TableCell>{a.bank_name}</TableCell>
-                  <TableCell>{a.debtor_type}</TableCell>
-                  <TableCell className="lp-num">{fmtDate(a.created_at)}</TableCell>
                   <TableCell>
-                    <span className="text-xs font-semibold">{a.stage_index + 1}/8 • {a.stages[a.stage_index].label}</span>
-                    <div className="mt-1 h-1.5 w-24 rounded bg-slate-100">
-                      <div className="h-1.5 rounded bg-[#5720B8]" style={{ width: `${((a.stage_index + 1) / 8) * 100}%` }} />
-                    </div>
+                    <p className="font-bold text-[#17223B] uppercase">{a.lead_name}</p>
+                    <p className="text-[11px] text-slate-500 font-normal">{a.debtor_type}</p>
                   </TableCell>
-                  <TableCell><PendingBadge app={a} /></TableCell>
-                  <TableCell className="max-w-[200px] truncate text-xs text-slate-500">{a.reject_reason || a.pending?.note || "-"}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {a.rejected ? (
+                      <span className="text-xs font-bold text-red-600">Ditolak Bank</span>
+                    ) : (
+                      <>
+                        <span className="text-xs font-semibold text-slate-800">
+                          {Math.min(7, a.stage_index + 1)}/7 • {a.stages[a.stage_index]?.label || a.stage}
+                        </span>
+                        <div className="mt-1 h-1.5 w-24 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${a.stage === "booking_live" ? "bg-[#078D67]" : "bg-[#5720B8]"}`}
+                            style={{ width: `${Math.min(100, ((a.stage_index + 1) / 7) * 100)}%` }}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <PendingBadge app={a} />
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <p className="text-xs font-bold text-[#17223B] lp-num">{rp(a.plafond)}</p>
+                    <p className="text-[11px] text-slate-500">{a.tenor} Bulan</p>
+                  </TableCell>
+                  <TableCell className="max-w-[160px]">
+                    <span className="block truncate text-xs font-medium text-slate-800" title={a.bank_name}>
+                      {a.bank_name}
+                    </span>
+                  </TableCell>
+                  {user.role !== "marketing" && (
+                    <TableCell className="max-w-[150px]">
+                      {isDirectSmApp(a) ? (
+                        <>
+                          <span className="inline-flex items-center rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-[#351080]">
+                            MILIK SM
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs font-semibold text-slate-800" title={a.sales_manager_name || "Sales Manager"}>
+                            {a.sales_manager_name || "Sales Manager"}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="block truncate text-xs font-semibold text-slate-800" title={a.marketing_name}>
+                            {a.marketing_name}
+                          </span>
+                          {a.sales_manager_name && (
+                            <span className="block truncate text-[10px] font-medium text-slate-500" title={`SM: ${a.sales_manager_name}`}>
+                              SM: {a.sales_manager_name}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </TableCell>
+                  )}
+                  <TableCell className="whitespace-nowrap text-xs text-slate-600">
+                    {a.branch}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-slate-600 lp-num">
+                    {fmtDate(a.created_at)}
+                  </TableCell>
+                  <TableCell className="max-w-[200px] truncate text-xs text-slate-500" title={a.reject_reason || a.pending?.note || ""}>
+                    {a.reject_reason || a.pending?.note || "-"}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -266,19 +1244,30 @@ export default function Progress() {
               subtitle={`${a.app_no} • ${a.bank_name}`}
               badge={<PendingBadge app={a} />}
               meta={[
-                user.role !== "marketing" ? `${a.marketing_name} (${a.branch})` : a.branch,
-                fmtDate(a.created_at),
+                user.role !== "marketing"
+                  ? isDirectSmApp(a)
+                    ? `Milik SM: ${a.sales_manager_name || "Sales Manager"} • ${a.branch}`
+                    : a.sales_manager_name
+                    ? `${a.marketing_name} (SM: ${a.sales_manager_name}) • ${a.branch}`
+                    : `${a.marketing_name} (${a.branch})`
+                  : a.branch,
+                `${rp(a.plafond)} / ${a.tenor} bln`,
+                fmtDate(a.created_at)
               ]}
             >
               <div className="mt-2 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Tahap {a.stage_index + 1} dari 8</span>
-                  <span className="font-semibold text-[#351080]">{a.stages[a.stage_index].label}</span>
+                  <span className="text-slate-500">
+                    {a.rejected ? "Status Penolakan" : `Tahap ${Math.min(7, a.stage_index + 1)} dari 7`}
+                  </span>
+                  <span className={`font-semibold ${a.rejected ? "text-red-600" : "text-[#351080]"}`}>
+                    {a.rejected ? "Ditolak Bank" : a.stages[a.stage_index]?.label}
+                  </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#5720B8]"
-                    style={{ width: `${((a.stage_index + 1) / 8) * 100}%` }}
+                    className={`h-full rounded-full ${a.rejected ? "bg-red-500" : a.stage === "booking_live" ? "bg-[#078D67]" : "bg-[#5720B8]"}`}
+                    style={{ width: `${Math.min(100, ((a.stage_index + 1) / 7) * 100)}%` }}
                   />
                 </div>
                 {(a.reject_reason || a.pending?.note) && (
@@ -294,8 +1283,25 @@ export default function Progress() {
         {data && !data.items.length && <Empty text="Belum ada pengajuan" />}
         {data && <Pager page={page} pageSize={10} total={data.total} onPage={setPage} testid="progress-pager" />}
       </div>
-      <AppDetail appId={openId} onClose={close} onChanged={load} />
+      <AppDetail appId={openId} banks={banks} onClose={close} onChanged={load} />
+      <NewAppDraftDialog
+        open={newDraftOpen}
+        onOpenChange={(o) => {
+          setNewDraftOpen(o);
+          if (!o && sp.has("new_draft_lead")) {
+            const nextSp = new URLSearchParams(sp);
+            nextSp.delete("new_draft_lead");
+            setSp(nextSp, { replace: true });
+          }
+        }}
+        user={user}
+        banks={banks}
+        prefillLeadId={prefillLeadId}
+        onCreated={(created) => {
+          load();
+          setOpenId(created.id);
+        }}
+      />
     </div>
   );
 }
-

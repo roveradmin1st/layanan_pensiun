@@ -2,22 +2,24 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet,
+  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet, Send, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { Logo, Copyright } from "../brand/Logo";
 import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
-import { isAdmin, ROLE_LABEL } from "../../lib/format";
+import { isAdmin, isPortalAdmin, ROLE_LABEL } from "../../lib/format";
 import InstallAppButton from "../pwa/InstallAppButton";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
   { to: "/leads", label: "Database Leads", shortLabel: "Leads", icon: Users },
+  { to: "/permintaan-data", label: "Permintaan Data Marketing", shortLabel: "Permintaan", icon: Send },
   { to: "/impor", label: "Impor Leads", shortLabel: "Impor", icon: Upload, admin: true },
   { to: "/kalkulator", label: "Simulasi Mitra Bank", shortLabel: "Simulasi", icon: Calculator },
   { to: "/simulasi", label: "Riwayat Simulasi", shortLabel: "Riwayat", icon: History },
   { to: "/progress", label: "List Progress Leads", shortLabel: "Progress", icon: ListChecks },
   { to: "/klaim", label: "Pengajuan Klaim", shortLabel: "Klaim", icon: Wallet },
+  { to: "/laporan-admin", label: "Daily Report Admin", shortLabel: "Report", icon: ClipboardList, portalAdminOnly: true },
   { to: "/pengguna", label: "Pengguna", shortLabel: "User", icon: UserCog, admin: true },
   { to: "/audit", label: "Audit Log", shortLabel: "Audit", icon: ShieldCheck, admin: true },
   { to: "/pengaturan", label: "Pengaturan", shortLabel: "Setting", icon: Settings },
@@ -28,26 +30,33 @@ const MOBILE_BOTTOM_NAV = [
   { to: "/leads", label: "Leads", icon: Users },
   { to: "/kalkulator", label: "Kalkulator", icon: Calculator },
   { to: "/progress", label: "Progress", icon: ListChecks },
-  { to: "/pengaturan", label: "Parameter", icon: Settings },
+  { to: "/pengaturan", label: "Pengaturan", icon: Settings },
 ];
 
 function NavItems({ user, onNavigate }) {
   return (
     <nav className="flex flex-col gap-1" aria-label="Navigasi utama">
-      {NAV.filter((n) => !n.admin || isAdmin(user)).map(({ to, label, icon: Icon }) => (
+      {NAV.filter((n) => {
+        if (n.to === "/audit") return ["super_admin", "admin_ops"].includes(user?.role);
+        if (n.portalAdminOnly) return isPortalAdmin(user);
+        if (n.admin) return isAdmin(user);
+        return true;
+      }).map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
           to={to}
           onClick={onNavigate}
           data-testid={`nav-${to.slice(1)}`}
           className={({ isActive }) =>
-            `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-              isActive ? "bg-[#5720B8]/10 text-[#5720B8]" : "text-slate-600 hover:bg-slate-50 hover:text-[#351080]"
+            `relative flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-all ${
+              isActive
+                ? "bg-[#351080]/[0.08] font-semibold text-[#351080] before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-r before:bg-[#351080]"
+                : "text-slate-600 hover:bg-slate-50 hover:text-[#17223B]"
             }`
           }
         >
-          <Icon className="h-[18px] w-[18px]" />
-          {label}
+          <Icon className="h-[18px] w-[18px] shrink-0" />
+          <span className="truncate">{label}</span>
         </NavLink>
       ))}
     </nav>
@@ -55,14 +64,13 @@ function NavItems({ user, onNavigate }) {
 }
 
 function RoleSwitcher({ user, onSwitch }) {
-  const isLocalOrDemo =
+  const isExplicitDemo =
+    import.meta.env.DEV &&
     typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1" ||
-      new URLSearchParams(window.location.search).get("demo") === "1");
+    new URLSearchParams(window.location.search).get("demo") === "1";
 
-  // Sembunyikan panel pindah role cepat jika diakses melalui Tunneling (Ngrok/Cloudflare) atau Domain Publik
-  if (!isLocalOrDemo) return null;
+  // Tampilkan hanya jika parameter eksplisit ?demo=1 diaktifkan
+  if (!isExplicitDemo) return null;
 
   const roles = [
     ["super_admin", "1. Super Admin"],
