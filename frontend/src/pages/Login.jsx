@@ -9,23 +9,50 @@ import { Label } from "../components/ui/label";
 import { CtaButton } from "../components/common";
 import InstallAppButton from "../components/pwa/InstallAppButton";
 
-const HERO = "https://images.pexels.com/photos/7424584/pexels-photo-7424584.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=1100&w=1100";
-
 export const AuthShell = ({ children }) => (
-  <div className="grid min-h-screen bg-slate-50/50 lg:grid-cols-2">
-    <div className="flex flex-col justify-between px-4 py-8 sm:px-10 sm:py-12 lg:px-16">
-      <div className="mx-auto my-auto w-full max-w-[420px] lp-fade">{children}</div>
+  <div className="grid min-h-screen grid-cols-1 overflow-x-clip bg-white lg:grid-cols-2">
+    <div className="flex min-w-0 flex-col justify-between px-4 py-8 sm:px-10 sm:py-12 lg:px-16">
+      <div className="mx-auto my-auto w-full min-w-0 max-w-[420px] lp-fade">{children}</div>
       <Copyright className="mt-8 pt-4" />
     </div>
-    <div className="relative hidden overflow-hidden bg-slate-900 lg:block">
-      <img src={HERO} alt="Layanan Pensiunan" className="absolute inset-0 h-full w-full object-cover opacity-60" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#1b0844] via-[#351080]/60 to-transparent" />
-      <div className="absolute inset-x-0 bottom-0 p-12 text-white xl:p-16">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-white/75">Platform Manajemen Pembiayaan</p>
-        <h2 className="font-display text-3xl font-bold leading-tight xl:text-4xl">Amanah, Akurat &amp; Terintegrasi</h2>
-        <p className="mt-3.5 max-w-lg text-sm leading-relaxed text-white/80">
-          Sistem operasional terpadu pengelolaan leads, kalkulasi multi-mitra perbankan dan koperasi, serta pemantauan siklus kredit pensiun enterprise.
-        </p>
+    <div className="hidden lg:flex lg:flex-col lg:justify-between overflow-hidden border-l border-[#17223B]/10 bg-[#EFECE6] px-12 pt-10 pb-0 text-[#17223B] xl:px-16 xl:pt-12">
+      <div className="space-y-6">
+        <img
+          src="/brand/logo-pt-ken.png"
+          alt="PT Kolaborasi Ekosistem Nusantara (KEN)"
+          data-testid="login-pt-ken-logo"
+          className="h-14 w-auto object-contain object-left self-start xl:h-16"
+          draggable={false}
+        />
+        <div className="max-w-md">
+          <h2 className="font-display text-2xl font-bold leading-tight tracking-tight text-[#17223B] xl:text-[28px]">
+            Portal Operasional Layanan Pensiunan
+          </h2>
+          <p className="mt-2.5 text-sm leading-relaxed text-slate-700">
+            Unit usaha utama PT Kolaborasi Ekosistem Nusantara untuk pengelolaan prospek, simulasi multi-mitra bank, dan verifikasi pengajuan cabang.
+          </p>
+        </div>
+      </div>
+
+      <div className="relative mt-6 flex flex-1 items-end justify-center min-h-[380px]">
+        <img
+          src="/brand/logo-mark-silhouette.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-10 w-[290px] select-none opacity-[0.07] xl:w-[330px]"
+          draggable={false}
+        />
+        <img
+          src="/brand/peni-salam.webp"
+          alt="Peni — Pendamping Resmi Layanan Pensiunan PT Kolaborasi Ekosistem Nusantara"
+          data-testid="login-peni-image"
+          className="relative z-10 max-h-[420px] w-auto object-contain object-bottom drop-shadow-[0_14px_26px_rgba(23,34,59,0.10)] xl:max-h-[460px]"
+          draggable={false}
+        />
+        <div className="absolute bottom-6 left-0 z-20 rounded-xl border border-[#17223B]/10 bg-white/95 px-4 py-2.5 shadow-xs">
+          <p className="font-display text-xs font-bold text-[#17223B]">Peni — Pendamping Resmi</p>
+          <p className="mt-0.5 text-[11px] font-medium text-[#046C4E]">PT Kolaborasi Ekosistem Nusantara</p>
+        </div>
       </div>
     </div>
   </div>
@@ -75,14 +102,20 @@ export default function Login() {
 
   return (
     <AuthShell>
-      <div className="mb-6 flex justify-center sm:justify-start">
-        <Logo variant="horizontal" size="md" data-testid="login-logo-horizontal" />
+      <div className="mb-6 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
+        <Logo variant="horizontal" size="md" className="h-11 sm:h-14" data-testid="login-logo-horizontal" />
+        <span className="h-6 w-px bg-slate-200 sm:h-7 lg:hidden" aria-hidden="true" />
+        <img
+          src="/brand/logo-pt-ken.png"
+          alt="PT Kolaborasi Ekosistem Nusantara"
+          className="h-7 w-auto object-contain sm:h-8 lg:hidden"
+          draggable={false}
+        />
       </div>
 
       <div className="mb-6">
-        <p className="lp-eyebrow">Portal Internal</p>
-        <h1 className="mt-1 font-display text-2xl font-bold text-slate-900 sm:text-3xl">Masuk ke Akun</h1>
-        <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">Silakan gunakan akun resmi yang telah didaftarkan oleh administrator.</p>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-[#17223B] sm:text-3xl">Masuk ke Portal</h1>
+        <p className="mt-1.5 text-sm text-slate-600">Gunakan email dan kata sandi akun kerja Anda.</p>
       </div>
 
       <form onSubmit={submit} className="space-y-4" data-testid="login-form">
@@ -113,7 +146,7 @@ export default function Login() {
             <button
               type="button"
               onClick={() => nav("/lupa-sandi")}
-              className="text-xs font-medium text-[#5720B8] hover:underline"
+              className="text-xs font-medium text-[#351080] hover:underline"
               data-testid="forgot-password-link"
             >
               Lupa kata sandi?
@@ -133,7 +166,7 @@ export default function Login() {
             <button
               type="button"
               onClick={() => setShow((s) => !s)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-400 hover:text-slate-600"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-600 hover:text-[#17223B]"
               aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
               data-testid="toggle-password-visibility"
             >
@@ -151,67 +184,67 @@ export default function Login() {
 
       {/* Panel simulasi hanya tersedia pada build pengembangan. */}
       {isDevOrDemo && (
-        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-testid="quick-role-panel">
+        <div className="mt-6 rounded-xl border border-[#17223B]/10 bg-white p-4" data-testid="quick-role-panel">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-slate-600" />
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-700">Simulasi Akses Peran</p>
+            <p className="text-xs font-semibold text-[#17223B]">Simulasi Akses Peran (Lokal)</p>
           </div>
-          <p className="mt-1 text-xs text-slate-500">Pilih salah satu profil untuk menguji batasan hak akses operasional (RBAC):</p>
+          <p className="mt-1 text-xs text-slate-600">Pilih profil untuk menguji batasan hak akses:</p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
             <button
               type="button"
               disabled={busy}
               onClick={() => enterAsRole("super_admin")}
               data-testid="quick-login-super-admin"
-              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-center transition hover:border-[#351080] hover:bg-white"
+              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-[#F6F5F2] p-2.5 text-center transition hover:border-[#351080] hover:bg-white"
             >
-              <span className="text-xs font-bold text-[#351080]">1. Super Admin</span>
-              <span className="mt-0.5 text-[10px] text-slate-500">Akses Penuh &amp; Konfigurasi</span>
+              <span className="text-xs font-semibold text-[#17223B]">Super Admin</span>
+              <span className="mt-0.5 text-[11px] text-slate-600">Akses penuh</span>
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => enterAsRole("admin_ops")}
               data-testid="quick-login-admin-ops"
-              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-center transition hover:border-[#078D67] hover:bg-white"
+              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-[#F6F5F2] p-2.5 text-center transition hover:border-[#351080] hover:bg-white"
             >
-              <span className="text-xs font-bold text-[#078D67]">2. Admin Operasional</span>
-              <span className="mt-0.5 text-[10px] text-slate-500">Operasional Terpusat</span>
+              <span className="text-xs font-semibold text-[#17223B]">Admin Ops</span>
+              <span className="mt-0.5 text-[11px] text-slate-600">Pusat</span>
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => enterAsRole("admin_branch")}
               data-testid="quick-login-admin-branch"
-              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-center transition hover:border-[#d96200] hover:bg-white"
+              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-[#F6F5F2] p-2.5 text-center transition hover:border-[#351080] hover:bg-white"
             >
-              <span className="text-xs font-bold text-[#d96200]">3. Admin Cabang/Mitra</span>
-              <span className="mt-0.5 text-[10px] text-slate-500">Verifikasi &amp; Laporan Cabang</span>
+              <span className="text-xs font-semibold text-[#17223B]">Admin Cabang</span>
+              <span className="mt-0.5 text-[11px] text-slate-600">Verifikasi cabang</span>
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => enterAsRole("sales_manager")}
               data-testid="quick-login-sales-manager"
-              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-center transition hover:border-[#15803d] hover:bg-white"
+              className="flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-[#F6F5F2] p-2.5 text-center transition hover:border-[#351080] hover:bg-white"
             >
-              <span className="text-xs font-bold text-[#15803d]">4. Sales Manager</span>
-              <span className="mt-0.5 text-[10px] text-slate-500">Pimpin &amp; Target Marketing</span>
+              <span className="text-xs font-semibold text-[#17223B]">Sales Manager</span>
+              <span className="mt-0.5 text-[11px] text-slate-600">Kelola tim</span>
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => enterAsRole("marketing")}
               data-testid="quick-login-marketing"
-              className="col-span-2 flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-center transition hover:border-[#F28A19] hover:bg-white sm:col-span-1"
+              className="col-span-2 flex flex-col items-center justify-center rounded-lg border border-slate-200 bg-[#F6F5F2] p-2.5 text-center transition hover:border-[#351080] hover:bg-white sm:col-span-1"
             >
-              <span className="text-xs font-bold text-[#b46107]">5. Marketing</span>
-              <span className="mt-0.5 text-[10px] text-slate-500">Akuisisi &amp; Input Pengajuan</span>
+              <span className="text-xs font-semibold text-[#17223B]">Marketing</span>
+              <span className="mt-0.5 text-[11px] text-slate-600">Input pengajuan</span>
             </button>
           </div>
-          <div className="mt-3 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Keamanan Enkripsi JWT • Sesi HttpOnly Terproteksi</span>
+          <div className="mt-3 flex items-center justify-center gap-1.5 border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-600">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#046C4E]" />
+            <span>Sesi HttpOnly terproteksi</span>
           </div>
         </div>
       )}

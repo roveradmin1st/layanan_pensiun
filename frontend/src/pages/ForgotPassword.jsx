@@ -33,13 +33,13 @@ export default function ForgotPassword() {
       <Logo size="md" className="mb-10" />
       <h1 className="font-display text-3xl font-bold text-[#17223B]">Reset kata sandi</h1>
       {sent ? (
-        <div className="mt-6 flex gap-3 rounded-xl border border-[#078D67]/20 bg-[#078D67]/5 p-4 text-sm text-[#17223B]" data-testid="forgot-success">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#078D67]" />
+        <div className="mt-6 flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-[#17223B]" data-testid="forgot-success">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#046C4E]" />
           Hubungi administrator untuk pengaturan ulang kata sandi. Siapkan email akun Anda untuk verifikasi identitas.
         </div>
       ) : (
         <form onSubmit={submit} className="mt-6 space-y-5">
-          <p className="text-sm text-slate-500">Pemulihan akun dibantu administrator. Masukkan email untuk melihat petunjuk pengaturan ulang.</p>
+          <p className="text-sm text-slate-600">Pemulihan akun dibantu administrator. Masukkan email untuk melihat petunjuk pengaturan ulang.</p>
           {error && <p className="text-sm text-red-600" data-testid="forgot-error">{error}</p>}
           <div className="space-y-2">
             <Label htmlFor="fp-email">Email</Label>
@@ -50,7 +50,7 @@ export default function ForgotPassword() {
           </CtaButton>
         </form>
       )}
-      <Link to="/login" className="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-[#5720B8] hover:underline" data-testid="back-to-login-link">
+      <Link to="/login" className="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-[#351080] hover:underline" data-testid="back-to-login-link">
         <ArrowLeft className="h-4 w-4" /> Kembali ke halaman masuk
       </Link>
     </AuthShell>

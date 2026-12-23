@@ -1,25 +1,12 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Users,
-  UserX,
-  PhoneCall,
-  BadgeCheck,
   Calculator,
-  CalendarClock,
   ArrowUpRight,
   Upload,
   Plus,
   Inbox,
-  TrendingUp,
-  Wallet,
-  DollarSign,
   Award,
-  Building,
-  Target,
-  ArrowRight,
-  ShieldCheck,
-  Sparkles,
   ChevronRight,
   ClipboardList
 } from "lucide-react";
@@ -27,16 +14,16 @@ import { api } from "../lib/api";
 import { formatLeadContactInline, resolveLeadCityLabel } from "../components/leads/LeadContactDisplay";
 import ReferralLinkCard from "../components/leads/ReferralLinkCard";
 import { useAuth } from "../context/AuthContext";
-import { isAdmin, isPortalAdmin, fmtDateTime, fmtDate, rp } from "../lib/format";
+import { isAdmin, isPortalAdmin, fmtDateTime, rp } from "../lib/format";
 import { PageHeader, CtaButton, Empty, StatusBadge, DashboardSkeleton } from "../components/common";
 import { Button } from "../components/ui/button";
 
 const Panel = ({ title, subtitle, action, children, className = "", testid }) => (
-  <section className={`rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm ${className}`} data-testid={testid}>
+  <section className={`min-w-0 rounded-xl border border-[#17223B]/10 bg-white p-5 sm:p-6 shadow-xs ${className}`} data-testid={testid}>
     <div className="mb-4 sm:mb-5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-      <div>
+      <div className="min-w-0">
         <h2 className="font-display text-base font-bold text-[#17223B]">{title}</h2>
-        {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+        {subtitle && <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -56,10 +43,10 @@ function AdminDashboard({ d, user }) {
   const isBranchAdmin = user?.role === "admin_branch";
   const s = d.by_status || { baru: 0, tertarik: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
   const fin = d.financials || {
-    monthly_target: 5000000000,
-    target_progress_pct: 7.1,
-    remaining_target: 4644100000,
-    pipeline_target_coverage_pct: 20.6,
+    monthly_target: isSalesManager ? 500000000 : 5000000000,
+    target_progress_pct: 0,
+    remaining_target: isSalesManager ? 500000000 : 5000000000,
+    pipeline_target_coverage_pct: 0,
     total_booking_volume: 0,
     est_gross_revenue: 0,
     total_paid_incentives: 0,
@@ -69,49 +56,49 @@ function AdminDashboard({ d, user }) {
     pending_claims_count: 0
   };
 
-  const progressPct = Math.min(100, Math.max(1, fin.target_progress_pct || ((fin.total_booking_volume / (fin.monthly_target || 5000000000)) * 100)));
+  const monthlyTarget = Number(fin.monthly_target || (isSalesManager ? 500000000 : 5000000000));
+  const totalBooking = Number(fin.total_booking_volume || 0);
+  const remainingTarget =
+    fin.remaining_target != null ? Number(fin.remaining_target) : Math.max(0, monthlyTarget - totalBooking);
+  const progressPct = Math.min(
+    100,
+    Math.max(0, fin.target_progress_pct ?? (monthlyTarget > 0 ? (totalBooking / monthlyTarget) * 100 : 0))
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={
-          isSalesManager
-            ? `Command Center Sales Manager • ${user?.branch || ""}`
-            : isBranchAdmin
-              ? `Command Center Cabang • ${user?.branch || ""}`
-              : "Command Center Eksekutif"
-        }
         title={
           isSalesManager
-            ? "Dashboard Pencapaian Tim Marketing"
+            ? "Pencapaian Tim Marketing"
             : isBranchAdmin
-              ? `Kinerja Operasional Cabang ${user?.branch || ""}`
-              : "Kinerja Finansial & Realisasi Bisnis"
+              ? `Kinerja Cabang ${user?.branch || ""}`
+              : "Ringkasan Kinerja & Realisasi"
         }
         desc={
           isSalesManager
-            ? `Pantau realisasi booking, pipeline pengajuan bank, rasio konversi, dan produktivitas tim marketing binaan Anda (${user?.name}) di cabang ${user?.branch}.`
+            ? `Realisasi booking, pipeline pengajuan, dan konversi tim marketing binaan ${user?.name} di cabang ${user?.branch}.`
             : isBranchAdmin
-              ? "Pantau realisasi pencairan cabang, pipeline pengajuan di bank, dan produktivitas seluruh tim Sales Manager & Marketing di cabang Anda."
-              : "Pantau pencapaian omzet bulanan, profitabilitas margin perusahaan, insentif marketing PAID, dan akuntabilitas tim."
+              ? "Realisasi pencairan, pengajuan aktif di bank mitra, dan kinerja tim cabang Anda."
+              : "Pantau realisasi bulanan, margin bersih, insentif terbayar, dan kinerja tim marketing."
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isPortalAdmin(user) && (
-              <Button asChild variant="outline" className="border-[#351080]/30 bg-[#351080]/[0.05] text-[#351080] hover:bg-[#351080]/10 font-semibold" data-testid="quick-admin-report-button">
+              <Button asChild variant="outline" className="border-slate-300 bg-white text-[#17223B] hover:bg-slate-50 font-medium" data-testid="quick-admin-report-button">
                 <Link to="/laporan-admin">
                   <ClipboardList className="mr-2 h-4 w-4" />
                   Daily Report Admin
                 </Link>
               </Button>
             )}
-            <Button asChild variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-50" data-testid="quick-import-button">
+            <Button asChild variant="outline" className="border-slate-300 bg-white text-[#17223B] hover:bg-slate-50 font-medium" data-testid="quick-import-button">
               <Link to="/impor">
                 <Upload className="mr-2 h-4 w-4" />
                 Impor Data Leads
               </Link>
             </Button>
-            <Button asChild variant="outline" className="border-emerald-300 bg-emerald-50/50 text-[#078D67] hover:bg-emerald-100/50" data-testid="quick-claims-button">
+            <Button asChild variant="outline" className="border-slate-300 bg-white text-[#17223B] hover:bg-slate-50 font-medium" data-testid="quick-claims-button">
               <Link to="/klaim">
                 <Award className="mr-2 h-4 w-4" />
                 Klaim Insentif {fin.pending_claims_count > 0 && `(${fin.pending_claims_count})`}
@@ -134,222 +121,189 @@ function AdminDashboard({ d, user }) {
         />
       )}
 
-      {/* =========================================================================
-          TIER 1: EXECUTIVE REVENUE & PROFIT COMMAND (HERO BANNER)
-          Designed specifically for corporate executives with Rp 5 Miliar / month benchmark
-      ========================================================================= */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#17223B] via-[#1A2644] to-[#0D1527] p-6 sm:p-8 text-white shadow-xl border border-slate-700/60" data-testid="executive-hero">
-        {/* Decorative background glows */}
-        <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#078D67]/15 blur-3xl" />
-        <div className="pointer-events-none absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-[#5720B8]/20 blur-3xl" />
+      {/* Executive Revenue Ledger */}
+      <section className="rounded-2xl border border-[#17223B]/10 bg-white overflow-hidden shadow-xs" data-testid="executive-hero">
+        <div className="h-1 w-full bg-[#351080]" />
 
-        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-2xl">
+        <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:divide-slate-200/80">
+          <div className="lg:col-span-8 p-5 sm:p-7">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300 border border-emerald-500/30">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                {isSalesManager ? "PENCAPAIAN TIM MARKETING SAYA" : `TARGET OMSET BULANAN: ${rp(fin.monthly_target || 5000000000)} (Rp 5 Miliar)`}
+              <span className="text-sm font-medium text-slate-600">
+                {isSalesManager ? "Realisasi Pencairan Tim Bulan Ini" : "Realisasi Pencairan Bulan Ini"}
               </span>
-              <span className="text-xs text-slate-300">
-                Bulan Berjalan ({fin.booking_count || 0} Akad Selesai)
+              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
+                {fin.booking_count || 0} akad selesai
               </span>
             </div>
 
-            <div className="mt-4">
-              <span className="text-xs uppercase tracking-wider text-slate-400 font-medium">
-                {isSalesManager ? "Realisasi Pencairan Tim Saya (Booking/Live)" : "Realisasi Pencairan (Booking/Live)"}
+            <div className="mt-3 flex flex-wrap items-baseline gap-3">
+              <p className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#17223B] lp-num" data-testid="hero-booking-volume">
+                {rp(totalBooking)}
+              </p>
+              <span className="rounded-md border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[#046C4E] lp-num">
+                {progressPct.toFixed(1)}% dari target
               </span>
-              <div className="mt-1 flex flex-wrap items-baseline gap-3">
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight lp-num" data-testid="hero-booking-volume">
-                  {rp(fin.total_booking_volume)}
-                </h1>
-                <span className="text-sm font-semibold text-emerald-400 bg-emerald-950/80 border border-emerald-500/40 px-2.5 py-1 rounded-lg">
-                  {progressPct.toFixed(1)}% dari Target
-                </span>
-              </div>
             </div>
 
-            {/* Target Progress Bar */}
-            <div className="mt-4 space-y-1.5">
-              <div className="h-2.5 w-full rounded-full bg-slate-800/80 overflow-hidden border border-slate-700/60 p-0.5">
+            <div className="mt-5 space-y-2">
+              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-300 transition-all duration-500"
+                  className="h-full rounded-full bg-[#351080] transition-all duration-500"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
-              <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
-                <span>Rp 0</span>
-                <span>Sisa menuju target: <b className="text-slate-200">{rp(fin.remaining_target || Math.max(0, 5000000000 - fin.total_booking_volume))}</b></span>
-                <span>Rp 5 Miliar</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 lp-num">
+                <span>Rp0</span>
+                <span>Sisa target: <b className="text-[#17223B]">{rp(remainingTarget)}</b></span>
+                <span>{rp(monthlyTarget)}</span>
               </div>
             </div>
           </div>
 
-          {/* Pipeline Coverage Highlight Badge */}
-          <div className="lg:w-80 rounded-xl bg-white/5 border border-white/10 p-4 backdrop-blur-md">
-            <div className="flex items-center justify-between text-xs text-slate-300">
-              <span className="font-semibold text-slate-200">
-                {isSalesManager ? "Pipeline Tim Sedang Proses Bank" : "Pipeline Sedang Proses Bank"}
+          <div className="lg:col-span-4 bg-[#FAF9F7] p-5 sm:p-7 flex flex-col justify-center border-t border-slate-200/80 lg:border-t-0">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-slate-600">
+                {isSalesManager ? "Pipeline Tim di Bank" : "Pipeline Proses Bank"}
               </span>
-              <span className="text-emerald-400 font-bold">{fin.pipeline_target_coverage_pct || 0}% Target</span>
+              <span className="font-semibold text-[#046C4E] lp-num">
+                {fin.pipeline_target_coverage_pct || 0}% target
+              </span>
             </div>
-            <p className="mt-2 text-xl sm:text-2xl font-bold text-white lp-num">
+            <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">
               {rp(fin.pipeline_value)}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              {s.proses || 0} pengajuan aktif di verifikasi bank mitra.
+            <p className="mt-1 text-xs text-slate-600">
+              {s.proses || 0} pengajuan sedang dalam verifikasi bank mitra.
             </p>
           </div>
         </div>
 
-        {/* 3 Pillar Cards: Financial Breakdown for Central vs Team Operational Summary for SM/Branch */}
+        {/* 3-Column Financial/Team Breakdown Strip */}
         {isCentral ? (
-          <div className="relative z-10 mt-6 pt-6 border-t border-slate-700/60 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-white/5 border border-white/10 p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 border-t border-slate-200/80 bg-[#FAF9F7]/60">
+            <div className="p-4 sm:px-7 sm:py-5">
+              <span className="text-xs font-medium text-slate-600">
                 Gross Revenue (Fee 4%)
               </span>
-              <p className="mt-1 text-xl font-bold text-white lp-num">
+              <p className="mt-1 font-display text-lg font-bold text-[#17223B] lp-num">
                 {rp(fin.est_gross_revenue)}
               </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Estimasi imbal jasa bruto dari mitra bank
+              <p className="mt-0.5 text-xs text-slate-500">
+                Estimasi imbal jasa bruto dari bank mitra
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/5 border border-white/10 p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+            <div className="p-4 sm:px-7 sm:py-5">
+              <span className="text-xs font-medium text-slate-600">
                 Insentif Marketing (PAID)
               </span>
-              <p className="mt-1 text-xl font-bold text-amber-400 lp-num">
+              <p className="mt-1 font-display text-lg font-bold text-[#17223B] lp-num">
                 {rp(fin.total_paid_incentives)}
               </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Klaim insentif yang telah disetujui & dicairkan
+              <p className="mt-0.5 text-xs text-slate-500">
+                Klaim insentif yang sudah disetujui dan dibayar
               </p>
             </div>
 
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+            <div className="p-4 sm:px-7 sm:py-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-600">
                   Laba Bersih Operasional
                 </span>
-                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                  50% Net Margin
+                <span className="text-xs font-semibold text-[#046C4E]">
+                  50% net margin
                 </span>
               </div>
-              <p className="mt-1 text-xl font-bold text-emerald-400 lp-num">
+              <p className="mt-1 font-display text-lg font-bold text-[#046C4E] lp-num">
                 {rp(fin.net_company_profit)}
               </p>
-              <p className="mt-1 text-xs text-emerald-200/80">
-                Gross Fee dikurangi Insentif Marketing
+              <p className="mt-0.5 text-xs text-slate-500">
+                Gross fee dikurangi insentif marketing
               </p>
             </div>
           </div>
         ) : (
-          <div className="relative z-10 mt-6 pt-6 border-t border-slate-700/60 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-white/5 border border-white/10 p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 border-t border-slate-200/80 bg-[#FAF9F7]/60">
+            <div className="p-4 sm:px-7 sm:py-5">
+              <span className="text-xs font-medium text-slate-600">
                 {isSalesManager ? "Insentif Tim Saya (PAID)" : "Insentif Cabang (PAID)"}
               </span>
-              <p className="mt-1 text-xl font-bold text-amber-400 lp-num">
+              <p className="mt-1 font-display text-lg font-bold text-[#17223B] lp-num">
                 {rp(fin.total_paid_incentives)}
               </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Total insentif marketing yang telah dicairkan
+              <p className="mt-0.5 text-xs text-slate-500">
+                Total insentif marketing yang telah dibayar
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/5 border border-white/10 p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                {isSalesManager ? "Anggota Tim Marketing Saya" : "Petugas Marketing Cabang"}
+            <div className="p-4 sm:px-7 sm:py-5">
+              <span className="text-xs font-medium text-slate-600">
+                {isSalesManager ? "Anggota Tim Marketing" : "Petugas Marketing Cabang"}
               </span>
-              <p className="mt-1 text-xl font-bold text-white lp-num">
+              <p className="mt-1 font-display text-lg font-bold text-[#17223B] lp-num">
                 {d.team_summary?.marketing_count ?? d.marketing_leaderboard?.length ?? 0} Marketing
               </p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-500">
                 {isSalesManager ? `Di bawah supervisi ${user?.name}` : `Aktif beroperasi di cabang ${user?.branch}`}
               </p>
             </div>
 
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                {isSalesManager ? "Antrean Leads Tim Saya" : "Leads Cabang Belum Ditugaskan"}
+            <div className="p-4 sm:px-7 sm:py-5">
+              <span className="text-xs font-medium text-slate-600">
+                {isSalesManager ? "Antrean Leads Tim" : "Leads Belum Ditugaskan"}
               </span>
-              <p className="mt-1 text-xl font-bold text-emerald-400 lp-num">
+              <p className="mt-1 font-display text-lg font-bold text-[#046C4E] lp-num">
                 {d.team_summary?.sm_queue_leads ?? d.unassigned ?? 0} Leads
               </p>
-              <p className="mt-1 text-xs text-emerald-200/80">
-                Siap didistribusikan kepada anggota tim marketing
+              <p className="mt-0.5 text-xs text-slate-500">
+                Siap didistribusikan ke tim marketing
               </p>
             </div>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* =========================================================================
-          TIER 2: OPERATIONAL THROUGHPUT & CONVERSION PULSE (4 BALANCED CARDS)
-      ========================================================================= */}
+      {/* Operational Throughput (4 Balanced Calm KPI Cards) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Pipeline Aktif di Bank</span>
-            <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
-              <Building className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900 lp-num">
+        <div className="lp-card p-5">
+          <p className="text-[13px] font-medium text-slate-600">Pipeline Aktif di Bank</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">
             {rp(fin.pipeline_value)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {s.proses} berkas pengajuan dalam tahapan bank
+          <p className="mt-1 text-xs text-slate-600">
+            {s.proses} berkas dalam tahapan bank
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Rasio Konversi Closing</span>
-            <div className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
-              <BadgeCheck className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-[#078D67] lp-num">
+        <div className="lp-card p-5">
+          <p className="text-[13px] font-medium text-slate-600">Rasio Konversi Closing</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#046C4E] lp-num">
             {d.total_leads > 0 ? ((s.berhasil / d.total_leads) * 100).toFixed(0) : 0}%
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {s.berhasil} dari {d.total_leads} leads tembus booking cair
+          <p className="mt-1 text-xs text-slate-600">
+            {s.berhasil} dari {d.total_leads} leads tembus cair
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              {isSalesManager ? "Leads Tim Saya" : "Database Leads"}
-            </span>
-            <div className="rounded-lg bg-purple-50 p-2 text-[#5720B8]">
-              <Users className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900 lp-num">
+        <div className="lp-card p-5">
+          <p className="text-[13px] font-medium text-slate-600">
+            {isSalesManager ? "Leads Tim Saya" : "Database Leads"}
+          </p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">
             {d.total_leads} Leads
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             {d.unassigned > 0 ? `${d.unassigned} belum ditugaskan ke marketing` : "Semua leads telah ditugaskan"}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Simulasi Dibuat</span>
-            <div className="rounded-lg bg-amber-50 p-2 text-amber-600">
-              <Calculator className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900 lp-num">
+        <div className="lp-card p-5">
+          <p className="text-[13px] font-medium text-slate-600">Simulasi Dibuat</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">
             {d.total_simulations} Hitungan
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Mitra BSI, AMS2, Capital & Mestika
+          <p className="mt-1 text-xs text-slate-600">
+            Total hitungan tersimpan lintas bank mitra
           </p>
         </div>
       </div>
@@ -381,19 +335,19 @@ function AdminDashboard({ d, user }) {
           {d.bank_breakdown?.length ? (
             <div className="space-y-4">
               {d.bank_breakdown.map((b) => {
-                const share = fin.total_booking_volume > 0 ? Math.round((b.volume / fin.total_booking_volume) * 100) : 0;
+                const share = totalBooking > 0 ? Math.round((b.volume / totalBooking) * 100) : 0;
                 return (
                   <div key={b.name} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-900 truncate max-w-[180px]" title={b.name}>{b.name}</span>
-                      <span className="font-bold text-[#078D67] lp-num">{rp(b.volume)}</span>
+                      <span className="font-semibold text-[#17223B] truncate max-w-[180px]" title={b.name}>{b.name}</span>
+                      <span className="font-bold text-[#046C4E] lp-num">{rp(b.volume)}</span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                      <div className="h-full rounded-full bg-[#078D67]" style={{ width: `${share}%` }} />
+                      <div className="h-full rounded-full bg-[#351080]" style={{ width: `${share}%` }} />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between text-[11px] text-slate-600">
                       <span>{b.count} berkas disetujui</span>
-                      <span>{share}% portofolio</span>
+                      <span className="lp-num">{share}% portofolio</span>
                     </div>
                   </div>
                 );
@@ -425,16 +379,16 @@ function AdminDashboard({ d, user }) {
       <Panel
         title={
           isSalesManager
-            ? `Papan Peringkat Tim Marketing Saya (${user?.name})`
-            : "Papan Peringkat Akuntabilitas Marketing"
+            ? `Peringkat Tim Marketing Saya (${user?.name})`
+            : "Peringkat Kinerja Marketing"
         }
         subtitle={
           isSalesManager
-            ? "Evaluasi eksklusif produktivitas anggota tim marketing di bawah binaan Anda berdasarkan omzet booking riil dan konversi closing."
-            : "Evaluasi produktivitas tim marketing berdasarkan omzet booking riil, rasio konversi closing, dan insentif terbayar."
+            ? "Ringkasan realisasi booking, konversi closing, dan aktivitas tim marketing binaan Anda."
+            : "Ringkasan realisasi booking, rasio konversi closing, dan insentif terbayar per petugas."
         }
         action={
-          <Link to="/pengguna" className="text-xs font-semibold text-[#5720B8] hover:underline flex items-center gap-1">
+          <Link to="/pengguna" className="text-xs font-semibold text-[#351080] hover:underline flex items-center gap-1">
             Lihat Daftar Petugas <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         }
@@ -444,7 +398,7 @@ function AdminDashboard({ d, user }) {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[11px]">
+                <tr className="border-b border-slate-200 text-slate-600 font-semibold text-xs">
                   <th className="py-3 pr-3">Petugas Marketing</th>
                   <th className="py-3 px-3">Cabang</th>
                   <th className="py-3 px-3 text-center">Leads / Sim</th>
@@ -457,55 +411,55 @@ function AdminDashboard({ d, user }) {
               <tbody className="divide-y divide-slate-100">
                 {d.marketing_leaderboard.map((m, idx) => {
                   const badgeStyles = {
-                    emerald: "bg-emerald-100 text-emerald-800 border-emerald-300",
-                    royal: "bg-purple-100 text-[#351080] border-purple-200",
+                    emerald: "bg-emerald-50 text-[#046C4E] border-emerald-200",
+                    royal: "bg-purple-50 text-[#351080] border-purple-200",
                     slate: "bg-slate-100 text-slate-700 border-slate-200",
-                    amber: "bg-amber-100 text-amber-800 border-amber-300"
+                    amber: "bg-amber-50 text-amber-800 border-amber-200"
                   };
                   return (
                     <tr key={m.id} className="hover:bg-slate-50/80 transition">
                       <td className="py-3.5 pr-3 font-medium text-slate-900">
                         <div className="flex items-center gap-2.5">
-                          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-                            idx === 0 ? "bg-amber-400 text-amber-950 font-black shadow-sm" : idx === 1 ? "bg-slate-200 text-slate-800" : idx === 2 ? "bg-amber-700/20 text-amber-800" : "bg-slate-100 text-slate-600"
+                          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold lp-num ${
+                            idx === 0 ? "bg-[#351080] text-white" : "bg-slate-100 text-slate-700"
                           }`}>
                             {idx + 1}
                           </span>
                           <div>
-                            <span className="font-bold text-[#17223B] block">{m.name}</span>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="font-semibold text-[#17223B] block">{m.name}</span>
+                            <span className="text-[11px] text-slate-500">
                               {m.aktivitas_7h} aktivitas 7 hari
                               {!isSalesManager && m.manager_name ? ` • SM: ${m.manager_name}` : ""}
                             </span>
                           </div>
                         </div>
                       </td>
-                      <td className="py-3.5 px-3 text-slate-600 font-medium">{m.branch}</td>
-                      <td className="py-3.5 px-3 text-center text-slate-600 lp-num">
-                        <b className="text-slate-900">{m.assigned}</b> <span className="text-slate-400">/</span> {m.simulasi}
+                      <td className="py-3.5 px-3 text-slate-700 font-medium">{m.branch}</td>
+                      <td className="py-3.5 px-3 text-center text-slate-700 lp-num">
+                        <b className="text-[#17223B]">{m.assigned}</b> <span className="text-slate-500">/</span> {m.simulasi}
                       </td>
-                      <td className="py-3.5 px-3 text-right font-bold text-[#078D67] lp-num">
+                      <td className="py-3.5 px-3 text-right font-bold text-[#046C4E] lp-num">
                         {m.booking_volume > 0 ? (
                           <>
                             <span className="text-sm">{rp(m.booking_volume)}</span>
-                            <span className="block text-[10px] text-slate-400 font-normal">{m.booking_count} berkas cair</span>
+                            <span className="block text-[11px] text-slate-500 font-normal">{m.booking_count} berkas cair</span>
                           </>
                         ) : (
-                          <span className="text-slate-400 font-normal">Rp 0</span>
+                          <span className="text-slate-500 font-normal">Rp0</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-3 text-right font-bold text-[#5720B8] lp-num">
+                      <td className="py-3.5 px-3 text-right font-bold text-[#351080] lp-num">
                         {m.paid_incentives > 0 ? (
                           <span className="text-sm">{rp(m.paid_incentives)}</span>
                         ) : (
-                          <span className="text-slate-400 font-normal">Rp 0</span>
+                          <span className="text-slate-500 font-normal">Rp0</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-3 text-center font-bold text-slate-800 lp-num">
+                      <td className="py-3.5 px-3 text-center font-semibold text-[#17223B] lp-num">
                         {m.conversion_rate}%
                       </td>
                       <td className="py-3.5 pl-3 text-center">
-                        <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badgeStyles[m.status_tone] || badgeStyles.slate}`}>
+                        <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeStyles[m.status_tone] || badgeStyles.slate}`}>
                           {m.status_label}
                         </span>
                       </td>
@@ -527,7 +481,7 @@ function AdminDashboard({ d, user }) {
         <Panel
           title="Impor Database Terbaru"
           action={
-            <Link to="/impor" className="text-xs font-semibold text-[#5720B8] hover:underline">
+            <Link to="/impor" className="text-xs font-semibold text-[#351080] hover:underline">
               Lihat semua
             </Link>
           }
@@ -536,12 +490,12 @@ function AdminDashboard({ d, user }) {
           {d.recent_imports?.length ? (
             <ul className="divide-y divide-slate-100">
               {d.recent_imports.map((i) => (
-                <li key={i.id} className="flex items-center justify-between py-3 text-sm">
-                  <div className="min-w-0 pr-2">
-                    <p className="truncate font-medium text-slate-900">{i.filename}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{i.user_name} • {fmtDateTime(i.created_at)}</p>
+                <li key={i.id} className="flex items-center justify-between gap-2 py-3 text-sm">
+                  <div className="min-w-0 flex-1 pr-2">
+                    <p className="truncate font-medium text-[#17223B]">{i.filename}</p>
+                    <p className="truncate text-xs text-slate-600 mt-0.5">{i.user_name} • {fmtDateTime(i.created_at)}</p>
                   </div>
-                  <span className="shrink-0 text-xs font-bold text-[#078D67] bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-100">
+                  <span className="shrink-0 text-xs font-semibold text-[#046C4E] bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 lp-num">
                     +{i.inserted} leads
                   </span>
                 </li>
@@ -556,7 +510,7 @@ function AdminDashboard({ d, user }) {
           title="Aktivitas Terakhir Operasional"
           action={
             isCentral ? (
-              <Link to="/audit" className="text-xs font-semibold text-[#5720B8] hover:underline">
+              <Link to="/audit" className="text-xs font-semibold text-[#351080] hover:underline">
                 Buka Audit Log
               </Link>
             ) : null
@@ -566,13 +520,13 @@ function AdminDashboard({ d, user }) {
           <ul className="divide-y divide-slate-100">
             {d.recent_activity?.map((a) => (
               <li key={a.id} className="flex items-start justify-between gap-3 py-3 text-sm">
-                <div className="min-w-0">
-                  <p className="font-semibold text-[#17223B]">
-                    {a.user_name} <span className="font-normal text-slate-500">— {a.action?.replaceAll("_", " ")}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-[#17223B] break-words">
+                    {a.user_name} <span className="font-normal text-slate-600">— {a.action?.replaceAll("_", " ")}</span>
                   </p>
-                  <p className="truncate text-xs text-slate-500 mt-0.5">{a.detail}</p>
+                  <p className="truncate text-xs text-slate-600 mt-0.5">{a.detail}</p>
                 </div>
-                <span className="shrink-0 text-xs text-slate-400">{fmtDateTime(a.created_at)}</span>
+                <span className="shrink-0 text-xs text-slate-500">{fmtDateTime(a.created_at)}</span>
               </li>
             ))}
           </ul>
@@ -591,7 +545,6 @@ function MarketingDashboard({ d, user }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Dashboard Marketing"
         title={`Selamat bekerja, ${user.name.split(" ")[0]}`}
         desc="Leads yang ditugaskan kepada Anda, tautan referral khusus, realisasi pencairan akad, dan jadwal tindak lanjut hari ini."
         actions={
@@ -646,55 +599,55 @@ function MarketingDashboard({ d, user }) {
         </div>
       )}
 
-      {/* Mini Financial Row for Marketer */}
+      {/* Ringkasan Keuangan Marketing */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
-          <span className="text-xs font-semibold uppercase tracking-wider text-emerald-800">Total Booking Cair Saya</span>
-          <p className="mt-2 text-2xl font-bold text-emerald-950 lp-num">{rp(fin.total_booking_volume)}</p>
-          <p className="mt-1 text-xs text-emerald-700">Realisasi Akad Pembiayaan</p>
+        <div className="lp-card relative overflow-hidden p-5 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#046C4E]">
+          <p className="text-[13px] font-medium text-slate-600">Total Booking Cair Saya</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">{rp(fin.total_booking_volume)}</p>
+          <p className="mt-1 text-xs text-slate-600">Realisasi akad pembiayaan</p>
         </div>
 
-        <div className="rounded-2xl border border-purple-200 bg-purple-50/60 p-5 shadow-sm">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#351080]">Insentif Saya Terbayar (PAID)</span>
-          <p className="mt-2 text-2xl font-bold text-[#351080] lp-num">{rp(fin.total_paid_incentives)}</p>
-          <p className="mt-1 text-xs text-[#5720B8]">Dana Insentif Sudah Diterima</p>
+        <div className="lp-card relative overflow-hidden p-5 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#351080]">
+          <p className="text-[13px] font-medium text-slate-600">Insentif Saya Terbayar (PAID)</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#351080] lp-num">{rp(fin.total_paid_incentives)}</p>
+          <p className="mt-1 text-xs text-slate-600">Dana insentif sudah diterima</p>
         </div>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
-          <span className="text-xs font-semibold uppercase tracking-wider text-amber-800">Potensi Pipeline Saya</span>
-          <p className="mt-2 text-2xl font-bold text-amber-950 lp-num">{rp(fin.pipeline_value)}</p>
-          <p className="mt-1 text-xs text-amber-700">Sedang Diproses di Bank Mitra</p>
+        <div className="lp-card relative overflow-hidden p-5 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#17223B]">
+          <p className="text-[13px] font-medium text-slate-600">Potensi Pipeline Saya</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">{rp(fin.pipeline_value)}</p>
+          <p className="mt-1 text-xs text-slate-600">Sedang diproses di bank mitra</p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs text-slate-500 font-medium">Leads Saya</p>
-          <p className="text-xl font-bold text-slate-900 lp-num mt-1">{d.total_leads}</p>
+        <div className="lp-card p-4">
+          <p className="text-xs text-slate-600 font-medium">Leads Saya</p>
+          <p className="text-xl font-bold text-[#17223B] lp-num mt-1">{d.total_leads}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs text-slate-500 font-medium">Leads Baru</p>
-          <p className="text-xl font-bold text-[#5720B8] lp-num mt-1">{s.baru}</p>
+        <div className="lp-card p-4">
+          <p className="text-xs text-slate-600 font-medium">Leads Baru</p>
+          <p className="text-xl font-bold text-[#351080] lp-num mt-1">{s.baru}</p>
         </div>
         <Link
           to="/leads?status=tertarik"
-          className="rounded-xl border border-sky-200 bg-sky-50/60 p-4 shadow-sm transition hover:border-sky-300 hover:bg-sky-50"
+          className="lp-card p-4 transition hover:border-[#351080]/40 hover:bg-slate-50"
           data-testid="kpi-leads-tertarik"
         >
-          <p className="text-xs text-sky-800 font-semibold">Leads Tertarik</p>
-          <p className="text-xl font-bold text-sky-900 lp-num mt-1">{s.tertarik || 0}</p>
+          <p className="text-xs text-[#351080] font-semibold">Leads Tertarik</p>
+          <p className="text-xl font-bold text-[#17223B] lp-num mt-1">{s.tertarik || 0}</p>
         </Link>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs text-slate-500 font-medium">Follow-up Hari Ini</p>
-          <p className="text-xl font-bold text-amber-600 lp-num mt-1">{d.follow_up_today}</p>
+        <div className="lp-card p-4">
+          <p className="text-xs text-slate-600 font-medium">Follow-up Hari Ini</p>
+          <p className="text-xl font-bold text-amber-800 lp-num mt-1">{d.follow_up_today}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs text-slate-500 font-medium">Dalam Proses</p>
-          <p className="text-xl font-bold text-slate-900 lp-num mt-1">{s.follow_up + s.proses}</p>
+        <div className="lp-card p-4">
+          <p className="text-xs text-slate-600 font-medium">Dalam Proses</p>
+          <p className="text-xl font-bold text-[#17223B] lp-num mt-1">{s.follow_up + s.proses}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs text-slate-500 font-medium">Berhasil</p>
-          <p className="text-xl font-bold text-[#078D67] lp-num mt-1">{s.berhasil}</p>
+        <div className="lp-card p-4">
+          <p className="text-xs text-slate-600 font-medium">Berhasil</p>
+          <p className="text-xl font-bold text-[#046C4E] lp-num mt-1">{s.berhasil}</p>
         </div>
       </div>
 
@@ -703,7 +656,7 @@ function MarketingDashboard({ d, user }) {
           title="Follow-up Hari Ini"
           className="xl:col-span-2"
           action={
-            <Link to="/leads?follow_up=today" className="text-xs font-semibold text-[#5720B8] hover:underline">
+            <Link to="/leads?follow_up=today" className="text-xs font-semibold text-[#351080] hover:underline">
               Buka di Leads
             </Link>
           }
@@ -714,8 +667,8 @@ function MarketingDashboard({ d, user }) {
               {d.today_leads.map((l) => (
                 <li key={l.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                   <div>
-                    <p className="font-semibold text-slate-900">{l.name}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="font-semibold text-[#17223B]">{l.name}</p>
+                    <p className="text-xs text-slate-600 mt-0.5">
                       {formatLeadContactInline(l)}
                       {resolveLeadCityLabel(l) ? ` • ${resolveLeadCityLabel(l)}` : ""}
                     </p>
@@ -724,7 +677,7 @@ function MarketingDashboard({ d, user }) {
                     <StatusBadge status={l.status} />
                     <Link
                       to={`/kalkulator?lead=${l.id}`}
-                      className="text-[#F28A19] hover:text-[#d97706]"
+                      className="text-[#351080] hover:text-[#270B61]"
                       aria-label="Simulasi"
                       data-testid={`today-simulate-${l.id}`}
                     >
@@ -743,10 +696,10 @@ function MarketingDashboard({ d, user }) {
           {d.recent_activity?.length ? (
             <ul className="space-y-4">
               {d.recent_activity.map((a) => (
-                <li key={a.id} className="border-l-2 border-[#5720B8]/40 pl-3 text-sm">
+                <li key={a.id} className="border-l-2 border-[#351080]/30 pl-3 text-sm">
                   <p className="font-medium text-[#17223B]">{a.lead_name}</p>
-                  <p className="text-xs text-slate-500">{a.note}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">{fmtDateTime(a.created_at)}</p>
+                  <p className="text-xs text-slate-600">{a.note}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{fmtDateTime(a.created_at)}</p>
                 </li>
               ))}
             </ul>

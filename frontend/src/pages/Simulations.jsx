@@ -68,8 +68,8 @@ export default function Simulations() {
         }
         actions={
           user?.bank_scope === "bsi_only" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#078D67]" data-testid="scope-badge-sim-bsi">
-              <span className="h-2 w-2 rounded-full bg-[#078D67] animate-pulse" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#046C4E]" data-testid="scope-badge-sim-bsi">
+              <span className="h-2 w-2 rounded-full bg-[#046C4E]" />
               Otoritas: Khusus BSI
             </span>
           ) : user?.role === "admin_branch" ? (
@@ -82,7 +82,7 @@ export default function Simulations() {
       <div className="lp-card">
         <div className="flex flex-col gap-2.5 border-b border-slate-100 p-4 sm:flex-row sm:items-center">
           <div className="relative w-full max-w-md">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
             <Input
               value={q}
               onChange={(e) => { setQ(e.target.value); setPage(1); }}
@@ -150,14 +150,14 @@ export default function Simulations() {
                   <TableCell className="lp-num">
                     {s.result.bank_key === "bsi_prapen" || s.result.bsi_details ? (
                       s.result.bsi_details?.sub_product === "PENSIUN" ? (
-                        <span className="text-xs font-semibold text-[#078D67]">
+                        <span className="text-xs font-semibold text-[#046C4E]">
                           {rp(s.result.bsi_details?.pension_installment || s.result.coop_installment)} / bln
                         </span>
                       ) : (
                         <span className="text-xs">
                           <span className="text-slate-500">Aktif:</span> {rp(s.result.bsi_details?.active_installment || s.result.bank_installment)}
                           <br />
-                          <span className="text-[#078D67] font-semibold">Pensiun:</span> {rp(s.result.bsi_details?.pension_installment || s.result.coop_installment)}
+                          <span className="text-[#046C4E] font-semibold">Pensiun:</span> {rp(s.result.bsi_details?.pension_installment || s.result.coop_installment)}
                         </span>
                       )
                     ) : (
@@ -182,7 +182,7 @@ export default function Simulations() {
               testid={`sim-card-${s.id}`}
               title={s.sim_no}
               subtitle={s.result?.name || s.input?.name || "-"}
-              badge={isDraft(s) ? <DraftBadge /> : <span className="rounded-full bg-[#078D67]/10 px-2 py-0.5 text-[10px] font-bold text-[#078D67]">{s.result.category}</span>}
+              badge={isDraft(s) ? <DraftBadge /> : <span className="rounded-full bg-[#046C4E]/10 px-2 py-0.5 text-[10px] font-bold text-[#046C4E]">{s.result.category}</span>}
               meta={[s.created_by_name, fmtDateTime(s.created_at)]}
             >
               {isDraft(s) && (
@@ -195,22 +195,22 @@ export default function Simulations() {
               )}
               <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 text-xs">
                 <div>
-                  <span className="text-slate-400">Plafond:</span>{" "}
+                  <span className="text-slate-600">Plafond:</span>{" "}
                   <b className="font-semibold text-[#17223B] lp-num">{rp(s.result.plafond)}</b>
                 </div>
                 <div>
-                  <span className="text-slate-400">Tenor:</span>{" "}
+                  <span className="text-slate-600">Tenor:</span>{" "}
                   <b className="font-semibold text-[#17223B]">{s.result.tenor} bln</b>
                 </div>
                 <div className="col-span-2">
-                  <span className="text-slate-400">Angsuran:</span>{" "}
+                  <span className="text-slate-600">Angsuran:</span>{" "}
                   {s.result.bank_key === "bsi_prapen" || s.result.bsi_details ? (
                     s.result.bsi_details?.sub_product === "PENSIUN" ? (
-                      <span className="font-semibold text-[#078D67] lp-num">
+                      <span className="font-semibold text-[#046C4E] lp-num">
                         {rp(s.result.bsi_details?.pension_installment || s.result.coop_installment)} / bln
                       </span>
                     ) : (
-                      <span className="font-semibold text-[#078D67] lp-num">
+                      <span className="font-semibold text-[#046C4E] lp-num">
                         {rp(s.result.bsi_details?.active_installment || s.result.bank_installment)} (Aktif) / {rp(s.result.bsi_details?.pension_installment || s.result.coop_installment)} (Pensiun)
                       </span>
                     )

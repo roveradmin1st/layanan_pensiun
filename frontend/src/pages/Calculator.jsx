@@ -10,7 +10,6 @@ import {
   Lock,
   CheckCircle2,
   ArrowLeft,
-  Sparkles,
   Calendar,
   Info,
   ChevronRight,
@@ -2146,14 +2145,13 @@ export default function CalculatorPage() {
 
   return (
     <div>
-      <div className="lp-card mb-6 flex flex-col gap-4 p-4 sm:gap-6 sm:p-6 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <Logo size="md" data-testid="calc-header-logo" />
-          <div className="sm:border-l sm:border-slate-200 sm:pl-5">
-            <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#351080]" data-testid="calc-title">LAYANAN PENSIUNAN SuperApps Navigator</h1>
-            <p className="text-xs sm:text-sm text-[#078D67]" data-testid="calc-subtitle">Your Business Partner. Growing Together. One Hand Solution.</p>
-          </div>
-        </div>
+      <div className="mb-5">
+        <h1 className="font-display text-xl font-bold tracking-tight text-[#17223B] sm:text-2xl" data-testid="calc-title">
+          Simulasi Pembiayaan Mitra
+        </h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-600" data-testid="calc-subtitle">
+          Hitung estimasi plafond maksimal, angsuran bulanan, potongan biaya, dan pencairan bersih sesuai ketentuan mitra.
+        </p>
       </div>
 
       {viewStage === "hub" && (
@@ -2189,20 +2187,20 @@ export default function CalculatorPage() {
                   data-testid={`bank-option-${b.key}`}
                   className={`group relative flex flex-col justify-between rounded-2xl border p-4 text-left transition-all duration-200 ${
                     !isSupported
-                      ? "cursor-not-allowed border-slate-200/70 bg-slate-50/70 text-slate-400 opacity-60"
+                      ? "cursor-not-allowed border-slate-200 bg-slate-50/90 text-slate-600"
                       : isSelected
-                      ? "border-[#078D67] bg-gradient-to-br from-[#078D67]/5 to-[#351080]/8 text-[#17223B] ring-2 ring-[#078D67]/25 shadow-sm"
-                      : "border-slate-200/90 bg-white text-[#17223B] hover:border-[#351080]/50 hover:shadow-md hover:-translate-y-0.5"
+                      ? "border-[#351080] bg-[#351080]/[0.03] text-[#17223B] ring-1 ring-[#351080]/25"
+                      : "border-slate-200/90 bg-white text-[#17223B] hover:border-[#351080]/50 hover:shadow-sm"
                   }`}
                 >
                   <div className="flex h-10 items-center justify-between gap-2">
-                    <PartnerLogo bankKey={b.key} variant={b.key === "bank_bni" ? "lockup" : "icon"} size="md" />
+                    <PartnerLogo bankKey={b.key} variant={b.key === "bank_bni" ? "pill" : "icon"} size="md" />
                     {!isSupported ? (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
-                        <Lock className="h-2.5 w-2.5" /> Segera Hadir
+                      <span className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        <Lock className="h-3 w-3" /> Segera Hadir
                       </span>
                     ) : isBsiCard ? (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#078D67]/30 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-[#078D67]">
+                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#046C4E]">
                         2 Pilihan Produk
                       </span>
                     ) : null}
@@ -2256,17 +2254,17 @@ export default function CalculatorPage() {
                 handleSelectBank("bsi_prapen", "PENSIUN");
               }}
               data-testid="bsi-choice-pensiun-btn"
-              className="group relative flex w-full flex-col rounded-xl border-2 border-emerald-200/90 bg-gradient-to-br from-white via-emerald-50/20 to-teal-50/40 p-4 text-left transition-all hover:border-[#078D67] hover:shadow-md hover:-translate-y-0.5"
+              className="group relative flex w-full flex-col rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 text-left transition-colors hover:border-[#046C4E] hover:bg-emerald-50/70"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-[#078D67] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-2xs">
-                  <Sparkles className="h-3 w-3" /> Pensiun Murni &amp; Janda
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-[#046C4E] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  Pensiun Murni &amp; Janda
                 </span>
-                <span className="text-[11px] font-bold text-[#078D67] group-hover:translate-x-0.5 transition-transform flex items-center">
+                <span className="text-[11px] font-bold text-[#046C4E] group-hover:translate-x-0.5 transition-transform flex items-center">
                   Buka Simulasi <ChevronRight className="h-3.5 w-3.5" />
                 </span>
               </div>
-              <h4 className="mt-2.5 font-display text-base font-extrabold text-[#17223B] group-hover:text-[#078D67]">
+              <h4 className="mt-2.5 font-display text-base font-bold text-[#17223B] group-hover:text-[#046C4E]">
                 1. BSI · Pensiun Berkah
               </h4>
               <p className="mt-1 text-xs text-slate-600 leading-relaxed">
@@ -2319,14 +2317,14 @@ export default function CalculatorPage() {
           data-testid="bank-transition-screen"
         >
           <div
-            className={`relative mb-5 flex h-20 w-20 items-center justify-center rounded-2xl p-3 shadow-inner ${
+            className={`relative mb-5 flex h-20 w-20 items-center justify-center rounded-2xl border p-3 ${
               (transitionBankKey || bankKey) === "bank_bni"
-                ? "bg-gradient-to-br from-[#F15A23]/12 to-[#0D6E6D]/15"
-                : "bg-gradient-to-br from-[#351080]/10 to-[#078D67]/15"
+                ? "border-orange-200 bg-orange-50/40"
+                : "border-[#17223B]/10 bg-[#F6F5F2]"
             }`}
           >
             <PartnerLogo bankKey={transitionBankKey || bankKey} size="lg" />
-            <span className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#078D67] text-white shadow-sm">
+            <span className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#046C4E] text-white shadow-xs">
               <Loader2 className="h-4 w-4 animate-spin" />
             </span>
           </div>
@@ -2640,7 +2638,7 @@ export default function CalculatorPage() {
           <div className="space-y-6">
             {/* Dark-Teal Recommendation Panel with Partner Identity */}
             <section
-              className="rounded-xl bg-gradient-to-br from-[#123d39] to-[#07887e] p-5 sm:p-6 text-white shadow-sm"
+              className="rounded-xl bg-[#123D39] p-5 sm:p-6 text-white shadow-xs"
               data-testid="capital-recommend-card"
             >
               <div className="mb-4 flex items-center justify-between border-b border-white/15 pb-3">
@@ -3149,7 +3147,7 @@ export default function CalculatorPage() {
 
           <div className="space-y-6">
             <section
-              className="rounded-2xl border border-[#0D6E6D]/20 bg-gradient-to-br from-[#0D6E6D] to-[#115E59] p-5 sm:p-6 text-white shadow-sm"
+              className="rounded-2xl border border-[#0D6E6D]/20 bg-[#17223B] p-5 sm:p-6 text-white shadow-xs"
               data-testid="bni-max-card"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-3">
@@ -3270,7 +3268,7 @@ export default function CalculatorPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl bg-gradient-to-br from-[#0F172A] to-[#1E293B] p-5 sm:p-6 text-white shadow-sm" data-testid="bni-info-panel">
+            <section className="rounded-2xl bg-[#17223B] p-5 sm:p-6 text-white shadow-xs" data-testid="bni-info-panel">
               <div className="flex items-center gap-3 border-b border-white/15 pb-3">
                 <PartnerLogo bankKey="bank_bni" variant="pill" size="sm" className="border-white/80 ring-2 ring-white/25" />
                 <div>
@@ -3610,7 +3608,7 @@ export default function CalculatorPage() {
           <div className="space-y-6">
             {/* Emerald-Forest Recommendation Panel with Tiga Bermuda Amanah Identity */}
             <section
-              className="rounded-2xl bg-gradient-to-br from-[#165B26] to-[#1E7E34] p-5 sm:p-6 text-white shadow-sm"
+              className="rounded-2xl bg-[#0F3D24] p-5 sm:p-6 text-white shadow-xs"
               data-testid="mestika-recommendation-panel"
             >
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -3937,7 +3935,7 @@ export default function CalculatorPage() {
                           "rounded-xl border p-3.5 text-xs transition-all lp-fade",
                           bsiPenRec.ageStatus !== "ELIGIBLE"
                             ? "border-red-200 bg-red-50/90 text-red-900"
-                            : "border-[#078D67]/25 bg-gradient-to-br from-[#078D67]/8 to-emerald-50/80 text-[#17223B]"
+                            : "border-emerald-200 bg-emerald-50/70 text-[#17223B]"
                         )}
                         data-testid="bsi-pensiun-age-card"
                       >
@@ -4528,7 +4526,7 @@ export default function CalculatorPage() {
                           ? "border-red-200 bg-red-50/90 text-red-900"
                           : bsiRec.ageStatusTone === "amber"
                           ? "border-amber-200 bg-amber-50/90 text-amber-900"
-                          : "border-[#078D67]/25 bg-gradient-to-br from-[#078D67]/8 to-emerald-50/80 text-[#17223B]"
+                          : "border-emerald-200 bg-emerald-50/70 text-[#17223B]"
                       )}
                       data-testid="bsi-age-notification-card"
                     >
@@ -5354,7 +5352,7 @@ export default function CalculatorPage() {
           <div className="space-y-6">
             {/* Panel Ringkasan & Rekomendasi Live BSI (Prapensiun NOS v1.4.6 / Pensiun Berkah Sheet Biru) */}
             <section
-              className="rounded-2xl bg-gradient-to-br from-[#065f46] via-[#078D67] to-[#1e1b4b] p-5 sm:p-6 text-white shadow-sm"
+              className="rounded-2xl bg-[#0F2922] p-5 sm:p-6 text-white shadow-xs"
               data-testid="bsi-recommendation-panel"
             >
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-3">
@@ -5957,27 +5955,27 @@ export default function CalculatorPage() {
           {/* Kolom Kanan: Ringkasan Live Rekomendasi & Estimasi AMS2 */}
           <div className="space-y-5">
             <div className="lp-card overflow-hidden p-0">
-              <div className="bg-gradient-to-r from-[#12264D] via-[#243B6B] to-[#6E3080] p-5 text-white">
+              <div className="bg-[#17223B] p-5 text-white">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-widest text-purple-200">
-                      KOPERASI ASIA MADANI SEJAHTERA
+                    <p className="text-[11px] font-semibold text-slate-300">
+                      Koperasi Asia Madani Sejahtera
                     </p>
-                    <h3 className="font-display text-lg font-extrabold">
+                    <h3 className="font-display text-lg font-bold">
                       Ringkasan Rekomendasi &amp; Estimasi Cepat
                     </h3>
                   </div>
-                  <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white">
+                  <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
                     {ams2Rec.cat}
                   </span>
                 </div>
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl bg-white/10 p-3.5 backdrop-blur-xs border border-white/15">
-                    <p className="text-[11px] font-semibold text-purple-200">
-                      REKOMENDASI PLAFON MAKSIMAL
+                  <div className="rounded-xl bg-white/[0.07] p-3.5 border border-white/15">
+                    <p className="text-[11px] font-medium text-slate-300">
+                      Rekomendasi Plafon Maksimal
                     </p>
-                    <p className="mt-1 font-display text-2xl font-extrabold text-white lp-num">
+                    <p className="mt-1 font-display text-2xl font-bold text-white lp-num">
                       {ams2Rec.recMaxPlafon > 0 ? rp(ams2Rec.recMaxPlafon) : "—"}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-200">
@@ -5986,11 +5984,11 @@ export default function CalculatorPage() {
                         : "Isi gaji & tanggal lahir terlebih dahulu"}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-white/10 p-3.5 backdrop-blur-xs border border-white/15">
-                    <p className="text-[11px] font-semibold text-purple-200">
-                      REKOMENDASI TENOR MAKSIMAL
+                  <div className="rounded-xl bg-white/[0.07] p-3.5 border border-white/15">
+                    <p className="text-[11px] font-medium text-slate-300">
+                      Rekomendasi Tenor Maksimal
                     </p>
-                    <p className="mt-1 font-display text-2xl font-extrabold text-amber-300 lp-num">
+                    <p className="mt-1 font-display text-2xl font-bold text-amber-300 lp-num">
                       {ams2Rec.recMaxTenor > 0 ? `${ams2Rec.recMaxTenor} bulan` : "—"}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-200">
@@ -6230,7 +6228,7 @@ export default function CalculatorPage() {
                   <div className="flex items-center gap-3">
                     <PartnerLogo bankKey={bankKey} size="md" />
                     <div>
-                      <p className="lp-eyebrow">{res.bank_name || "Layanan Pensiunan SuperApps"}</p>
+                      <p className="lp-eyebrow">{res.bank_name || "Layanan Pensiunan"}</p>
                       <h2 className="font-display text-xl font-bold text-[#17223B]">Hasil Simulasi Final</h2>
                     </div>
                   </div>
@@ -6270,7 +6268,7 @@ export default function CalculatorPage() {
                               </div>
                             )}
                             <div className="mt-3 flex flex-wrap gap-2">
-                              <Button onClick={approve} disabled={busy === "approve"} className="bg-[#078D67] hover:bg-[#067556]" data-testid="approve-sim-button">Setujui Simulasi &amp; Lanjut Pengajuan</Button>
+                              <Button onClick={approve} disabled={busy === "approve"} className="bg-[#046C4E] hover:bg-[#03543F] text-white" data-testid="approve-sim-button">Setujui Simulasi &amp; Lanjut Pengajuan</Button>
                               <Button variant="outline" onClick={approveAsDraft} disabled={busy === "approve"} className="border-amber-300 text-amber-800" data-testid="approve-sim-draft-button">Simpan Pengajuan sebagai Draft</Button>
                               <Button variant="outline" onClick={cancel} className="text-red-600" data-testid="cancel-sim-button">Batalkan Pengajuan</Button>
                             </div>

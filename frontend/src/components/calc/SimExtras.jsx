@@ -336,7 +336,7 @@ export function AiSummary({ sim }) {
                   onClick={() => {
                     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
                   }}
-                  className="h-8 bg-[#078D67] text-xs font-semibold text-white hover:bg-[#067455]"
+                  className="h-8 bg-[#046C4E] text-xs font-semibold text-white hover:bg-[#03543F]"
                   data-testid="wa-share-button"
                 >
                   <Send className="mr-1.5 h-3.5 w-3.5" />
@@ -356,7 +356,7 @@ export function AiSummary({ sim }) {
           <div className="mt-2 space-y-2">
             {history.slice(-3).reverse().map((h) => (
               <div key={h.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="mb-1 text-[11px] text-slate-400">
+                <p className="mb-1 text-[11px] text-slate-600">
                   {h.user_name} • {fmtDateTime(h.created_at)}
                 </p>
                 <p className="whitespace-pre-wrap text-slate-700">{h.text}</p>

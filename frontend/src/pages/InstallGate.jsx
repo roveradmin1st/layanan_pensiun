@@ -107,53 +107,55 @@ export default function InstallGate({ onBypass }) {
     env.isAndroid && (env.isInAppWebView || env.isOemBrowser || !env.isRecommendedChromium);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-6 sm:p-8 selection:bg-purple-500 selection:text-white">
+    <div className="min-h-screen bg-[#F6F5F2] text-[#17223B] flex flex-col justify-between p-6 sm:p-8">
       {/* Spacer atas */}
       <div className="w-full max-w-sm mx-auto" />
 
-      {/* Main Minimalist Container */}
-      <div className="w-full max-w-sm mx-auto my-auto text-center">
+      {/* Kontainer Utama */}
+      <div className="w-full max-w-sm mx-auto my-auto rounded-2xl border border-[#17223B]/10 bg-white p-6 sm:p-8 text-center shadow-xs">
         {/* App Icon */}
-        <div className="flex justify-center mb-6">
-          <div className="p-3 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl">
+        <div className="flex justify-center mb-5">
+          <div className="p-2 rounded-2xl bg-white border border-[#17223B]/10">
             <img
               src="/brand/pwa-192x192.png"
               alt="Layanan Pensiunan"
-              className="h-20 w-20 rounded-2xl object-contain shadow-md"
+              className="h-16 w-16 rounded-xl object-contain"
             />
           </div>
         </div>
 
-        {/* Title — Bersih, formal, tanpa bocoran info operasional */}
-        <div className="mb-8">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+        {/* Judul */}
+        <div className="mb-7">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#17223B]">
             Layanan Pensiunan
           </h1>
-          <p className="mt-1 text-xs text-slate-400">Aplikasi Mobile</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Pasang aplikasi di layar utama ponsel untuk akses cepat.
+          </p>
         </div>
 
-        {/* Action Button */}
+        {/* Tombol Aksi */}
         {installed ? (
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4 text-center">
-            <div className="inline-flex p-2 rounded-full bg-emerald-500/20 text-emerald-400 mb-2">
-              <CheckCircle2 className="h-6 w-6" />
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+            <div className="inline-flex p-2 rounded-full bg-emerald-100 text-[#046C4E] mb-2">
+              <CheckCircle2 className="h-5 w-5" />
             </div>
-            <p className="text-sm font-semibold text-emerald-300">Aplikasi Sudah Terpasang</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Silakan buka melalui ikon di layar utama HP Anda.
+            <p className="text-sm font-semibold text-[#046C4E]">Aplikasi Sudah Terpasang</p>
+            <p className="mt-1 text-xs text-slate-700">
+              Silakan buka melalui ikon di layar utama ponsel Anda.
             </p>
           </div>
         ) : (
           <div className="space-y-3">
             {needsChromeSwitch ? (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 text-xs text-slate-300 space-y-3">
-                <p className="text-slate-300">
+              <div className="rounded-xl border border-[#17223B]/12 bg-[#F6F5F2] p-4 text-xs text-slate-700 space-y-3">
+                <p>
                   Untuk memasang aplikasi, silakan buka melalui <b>Google Chrome</b>.
                 </p>
                 {env.chromeIntentUrl && (
                   <a
                     href={env.chromeIntentUrl}
-                    className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold transition shadow-md"
+                    className="flex items-center justify-center gap-2 w-full min-h-[44px] py-3 rounded-xl bg-[#351080] hover:bg-[#270B61] text-white font-semibold transition"
                   >
                     <ExternalLink className="h-4 w-4" />
                     <span>Buka di Google Chrome</span>
@@ -166,29 +168,29 @@ export default function InstallGate({ onBypass }) {
                 onClick={handleInstallClick}
                 disabled={installing}
                 data-testid="install-gate-btn"
-                className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-[#5720b8] hover:bg-[#6c28e0] active:scale-[0.98] py-3.5 px-4 font-semibold text-white shadow-lg shadow-purple-950/50 transition disabled:opacity-70"
+                className="w-full min-h-[44px] flex items-center justify-center gap-2.5 rounded-xl bg-[#351080] hover:bg-[#270B61] active:scale-[0.99] py-3 px-4 text-sm font-semibold text-white transition disabled:opacity-70"
               >
                 <Download className="h-4 w-4" />
-                <span>{installing ? "Menyiapkan Unduhan..." : "Pasang Aplikasi"}</span>
+                <span>{installing ? "Menyiapkan Pemasangan..." : "Pasang Aplikasi"}</span>
               </button>
             )}
 
             {/* Panduan Visual Khusus iPhone (iOS) */}
             {showManual && env.isIos && (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 text-left text-xs text-slate-300 space-y-2.5 animate-in fade-in">
-                <p className="font-semibold text-white text-center pb-1">
-                  Cara Pasang di iPhone / iPad:
+              <div className="rounded-xl border border-[#17223B]/12 bg-[#F6F5F2] p-4 text-left text-xs text-slate-700 space-y-2.5">
+                <p className="font-semibold text-[#17223B] text-center pb-1">
+                  Cara Pasang di iPhone / iPad
                 </p>
-                <div className="flex items-center gap-3 rounded-xl bg-slate-950/70 p-2.5">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-purple-500/20 text-purple-400">
+                <div className="flex items-center gap-3 rounded-lg border border-[#17223B]/10 bg-white p-2.5">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[#351080]">
                     <Share className="h-4 w-4" />
                   </div>
                   <span>
                     1. Ketuk tombol <b>Share / Bagikan</b> di bilah bawah Safari (atau kanan atas Chrome).
                   </span>
                 </div>
-                <div className="flex items-center gap-3 rounded-xl bg-slate-950/70 p-2.5">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-purple-500/20 text-purple-400">
+                <div className="flex items-center gap-3 rounded-lg border border-[#17223B]/10 bg-white p-2.5">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[#351080]">
                     <PlusSquare className="h-4 w-4" />
                   </div>
                   <span>
@@ -200,39 +202,39 @@ export default function InstallGate({ onBypass }) {
 
             {/* Panduan Fallback Android */}
             {showManual && !env.isIos && !needsChromeSwitch && (
-              <p className="text-xs text-slate-400 pt-2 leading-relaxed">
-                Jika aplikasi sudah pernah terpasang, silakan buka langsung dari layar utama HP. Atau ketuk menu (<b>⋮</b>) di kanan atas browser lalu pilih <b>Instal aplikasi</b>.
+              <p className="text-xs text-slate-600 pt-2 leading-relaxed">
+                Jika aplikasi sudah terpasang, buka langsung dari layar utama ponsel. Atau ketuk menu (<b>⋮</b>) di kanan atas browser lalu pilih <b>Instal aplikasi</b>.
               </p>
             )}
           </div>
         )}
 
         {/* Tautan Masuk ke Portal dengan Proteksi PIN */}
-        <div className="mt-8 pt-4">
+        <div className="mt-6 border-t border-[#17223B]/10 pt-5">
           {!pinModalOpen ? (
             <button
               type="button"
               onClick={() => setPinModalOpen(true)}
               data-testid="open-portal-pin-btn"
-              className="text-xs text-slate-500 hover:text-slate-300 transition"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-[#351080] transition"
             >
-              Masuk ke Portal →
+              Masuk ke Portal
             </button>
           ) : (
             <form
               onSubmit={handlePinSubmit}
-              className="mx-auto max-w-[280px] rounded-2xl border border-slate-800 bg-slate-900/90 p-4 text-left shadow-xl animate-in fade-in"
+              className="mx-auto max-w-[280px] rounded-xl border border-[#17223B]/12 bg-[#F6F5F2] p-4 text-left"
               data-testid="portal-pin-form"
             >
               <div className="flex items-center justify-between mb-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                  <Lock className="h-3.5 w-3.5 text-purple-400" />
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#17223B]">
+                  <Lock className="h-3.5 w-3.5 text-[#351080]" />
                   <span>PIN Pengaman Portal</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPinModalOpen(false)}
-                  className="text-slate-500 hover:text-slate-300 p-0.5"
+                  className="rounded p-1 text-slate-600 hover:bg-white hover:text-[#17223B]"
                   aria-label="Tutup"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -247,13 +249,13 @@ export default function InstallGate({ onBypass }) {
                 maxLength={6}
                 value={pinValue}
                 onChange={handlePinChange}
-                placeholder="••••••"
+                placeholder="6 digit PIN"
                 data-testid="portal-pin-input"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-center text-base font-bold tracking-[0.45em] text-white placeholder:tracking-normal placeholder:text-slate-600 focus:border-purple-500 focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center text-base font-bold tracking-[0.35em] text-[#17223B] placeholder:tracking-normal placeholder:font-normal placeholder:text-slate-500 focus:border-[#351080] focus:outline-none focus:ring-1 focus:ring-[#351080]"
               />
 
               {pinError && (
-                <p className="mt-2 text-center text-[11px] font-medium text-red-400" data-testid="portal-pin-error">
+                <p className="mt-2 text-center text-xs font-medium text-red-700" data-testid="portal-pin-error">
                   {pinError}
                 </p>
               )}
@@ -261,7 +263,7 @@ export default function InstallGate({ onBypass }) {
               <button
                 type="submit"
                 data-testid="portal-pin-submit"
-                className="mt-3 w-full rounded-xl bg-purple-600 hover:bg-purple-500 py-2 text-xs font-semibold text-white transition"
+                className="mt-3 w-full min-h-[44px] rounded-lg bg-[#351080] hover:bg-[#270B61] py-2 text-sm font-semibold text-white transition"
               >
                 Buka Portal
               </button>
@@ -271,7 +273,7 @@ export default function InstallGate({ onBypass }) {
       </div>
 
       {/* Spacer Bawah */}
-      <div className="w-full max-w-sm mx-auto text-center text-[10px] text-slate-600">
+      <div className="w-full max-w-sm mx-auto text-center text-xs text-slate-600 pt-6">
         <p>© Layanan Pensiunan</p>
       </div>
     </div>

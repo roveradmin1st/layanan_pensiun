@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, CheckCircle2, Loader2, Sparkles, AlertCircle } from "lucide-react";
+import { MapPin, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg } from "../../lib/api";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
@@ -117,7 +117,7 @@ export default function CityDatabaseModal({
           <div className="rounded-xl border border-purple-100 bg-purple-50/50 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <Label htmlFor="mkt-domicile-select" className="text-xs font-bold text-[#351080] flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
                 Daerah / Kota Domisili Utama Anda
               </Label>
               {currentDomicile && (

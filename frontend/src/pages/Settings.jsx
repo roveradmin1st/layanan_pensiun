@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Upload, ShieldCheck, Save, RotateCcw, CheckCircle2, XCircle, Sliders, LogOut, User, Smartphone } from "lucide-react";
+import { Download, Upload, ShieldCheck, Save, RotateCcw, CheckCircle2, XCircle, LogOut, User, Smartphone } from "lucide-react";
 import { api, errMsg, downloadFile } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { rp, ROLE_LABEL } from "../lib/format";
 import { PageHeader, CtaButton } from "../components/common";
 import { PartnerLogo } from "../components/brand/Logo";
+import CurrencyInput from "../components/calc/CurrencyInput";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Button } from "../components/ui/button";
@@ -325,17 +326,14 @@ function DynamicPartnerParams({ user }) {
   if (!data || !draft) return null;
 
   return (
-    <div className="space-y-6">
-      <section className="lp-card p-6" data-testid="calc-params-panel">
+    <div className="min-w-0 space-y-6">
+      <section className="lp-card min-w-0 overflow-hidden p-4 sm:p-6" data-testid="calc-params-panel">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="lp-eyebrow flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5" /> Multi-Partner Dynamic Engine
-            </p>
-            <h2 className="font-display text-lg font-bold text-[#17223B]">Parameter Aturan Mitra Bank (Dinamis)</h2>
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-bold text-[#17223B]">Parameter Aturan Mitra Bank</h2>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1 rounded-full bg-[#078D67]/10 px-2.5 py-1 text-xs font-semibold text-[#078D67]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-[#046C4E]">
               <ShieldCheck className="h-3.5 w-3.5" /> {data.formula_version} • {ROLE_LABEL[user.role]}
             </span>
             {user.role === "super_admin" && (
@@ -346,14 +344,14 @@ function DynamicPartnerParams({ user }) {
           </div>
         </div>
 
-        <p className="mb-4 text-xs text-slate-500">
+        <p className="mb-4 text-xs text-slate-600">
           Pilih mitra bank di bawah ini untuk melihat atau menyesuaikan suku bunga, batas usia, tenor, plafon maksimal, DSR/DBR, serta komponen biaya.
           {user.role === "super_admin"
             ? " Sebagai Super Admin (Owner), perubahan Anda langsung aktif pada mesin kalkulator seluruh cabang."
             : " Sebagai Admin Operasional, setiap perubahan akan dikirim sebagai usulan (Dual Control) ke Super Admin untuk disetujui."}
         </p>
 
-        <div className="mb-6 flex gap-2.5 border-b border-slate-100 pb-4 lp-scroll-x -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div className="mb-6 flex max-w-full gap-2 border-b border-slate-100 pb-4 lp-scroll-x">
           {PARTNER_KEYS.map((k) => {
             const item = data.partners?.[k];
             if (!item) return null;
@@ -374,8 +372,8 @@ function DynamicPartnerParams({ user }) {
                 <span>{item.shortName}</span>
                 {item.active === false && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
-                      isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-400"
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
                     }`}
                   >
                     Nonaktif
@@ -446,11 +444,11 @@ function DynamicPartnerParams({ user }) {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div><Label>Bunga Bank (% p.a.)</Label><Input type="number" step="0.1" disabled={!canEdit} value={draft.bankRateAnnual} onChange={(e) => setNum("bankRateAnnual", e.target.value)} className="lp-num" /></div>
                 <div><Label>Rasio Angsuran Maks (%)</Label><Input type="number" step="0.5" disabled={!canEdit} value={draft.maxInstallmentRatio} onChange={(e) => setNum("maxInstallmentRatio", e.target.value)} className="lp-num" /></div>
-                <div><Label>Plafond Maksimal (Rp)</Label><Input type="number" step="1000000" disabled={!canEdit} value={draft.maxPlafondAbsolute} onChange={(e) => setNum("maxPlafondAbsolute", e.target.value)} className="lp-num" /></div>
+                <div><Label>Plafond Maksimal (Rp)</Label><CurrencyInput disabled={!canEdit} value={draft.maxPlafondAbsolute} onChange={(val) => setNum("maxPlafondAbsolute", val)} /></div>
                 <div><Label>Tenor Maksimal (Bulan)</Label><Input type="number" disabled={!canEdit} value={draft.maxTenorMonths} onChange={(e) => setNum("maxTenorMonths", e.target.value)} className="lp-num" /></div>
                 <div><Label>Batas Usia Masuk (Tahun)</Label><Input type="number" disabled={!canEdit} value={draft.maxEntryAgeYears} onChange={(e) => setNum("maxEntryAgeYears", e.target.value)} className="lp-num" /></div>
                 <div><Label>Biaya PROAQ (%)</Label><Input type="number" step="0.1" disabled={!canEdit} value={draft.proaqRate} onChange={(e) => setNum("proaqRate", e.target.value)} className="lp-num" /></div>
-                <div><Label>Biaya Administrasi (Rp)</Label><Input type="number" step="50000" disabled={!canEdit} value={draft.adminFee} onChange={(e) => setNum("adminFee", e.target.value)} className="lp-num" /></div>
+                <div><Label>Biaya Administrasi (Rp)</Label><CurrencyInput disabled={!canEdit} value={draft.adminFee} onChange={(val) => setNum("adminFee", val)} /></div>
                 <div><Label>Tata Laksana Maks (%)</Label><Input type="number" step="0.1" disabled={!canEdit} value={draft.tataLaksanaMax} onChange={(e) => setNum("tataLaksanaMax", e.target.value)} className="lp-num" /></div>
                 <div><Label>Retensi Angsuran (×)</Label><Input type="number" disabled={!canEdit} value={draft.retentionMultiplier} onChange={(e) => setNum("retentionMultiplier", e.target.value)} className="lp-num" /></div>
               </div>
@@ -461,10 +459,10 @@ function DynamicPartnerParams({ user }) {
           {selectedKey === "bsi_prapen" && bsiProductDraft && (
             <div className="space-y-5" data-testid="bsi-product-params-panel">
               {/* Selector Produk BSI */}
-              <div className="rounded-xl border border-[#078D67]/25 bg-[#078D67]/[0.03] p-4">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#078D67]">
+                    <p className="text-xs font-bold text-[#046C4E]">
                       Pilih Sub-Produk BSI (Konfigurasi Terisolasi per Produk)
                     </p>
                     <p className="text-[11px] text-slate-600">
@@ -472,7 +470,7 @@ function DynamicPartnerParams({ user }) {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-[#078D67] ring-1 ring-[#078D67]/30" data-testid="bsi-policy-version-badge">
+                    <span className="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-[#046C4E] ring-1 ring-emerald-200" data-testid="bsi-policy-version-badge">
                       Policy: {bsiProductDraft.policyVersion}
                     </span>
                     {user.role === "super_admin" && (
@@ -501,12 +499,12 @@ function DynamicPartnerParams({ user }) {
                         data-testid={`bsi-param-subtab-${sp.code}`}
                         className={`rounded-xl border p-3 text-left transition ${
                           activeTab
-                            ? "border-[#078D67] bg-[#078D67] text-white shadow-sm"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-[#078D67]/40"
+                            ? "border-[#046C4E] bg-[#046C4E] text-white shadow-sm"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-[#046C4E]/40"
                         }`}
                       >
                         <p className="font-display text-xs font-bold">{sp.label}</p>
-                        <p className={`mt-0.5 text-[11px] ${activeTab ? "text-emerald-100" : "text-slate-500"}`}>
+                        <p className={`mt-0.5 text-[11px] ${activeTab ? "text-emerald-100" : "text-slate-600"}`}>
                           {sp.subtitle}
                         </p>
                       </button>
@@ -536,25 +534,19 @@ function DynamicPartnerParams({ user }) {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
                     <Label>Plafond Minimal (Rp)</Label>
-                    <Input
-                      type="number"
-                      step="1000000"
+                    <CurrencyInput
                       disabled={!canEdit}
                       value={bsiProductDraft.loan?.minPlafondAbsolute ?? 10000000}
-                      onChange={(e) => setBsiLoanNum("minPlafondAbsolute", e.target.value)}
-                      className="lp-num"
+                      onChange={(val) => setBsiLoanNum("minPlafondAbsolute", val)}
                       data-testid="bsi-min-plafond-input"
                     />
                   </div>
                   <div>
                     <Label>Plafond Maksimal (Rp)</Label>
-                    <Input
-                      type="number"
-                      step="10000000"
+                    <CurrencyInput
                       disabled={!canEdit}
                       value={bsiProductDraft.loan?.maxPlafondAbsolute ?? 800000000}
-                      onChange={(e) => setBsiLoanNum("maxPlafondAbsolute", e.target.value)}
-                      className="lp-num"
+                      onChange={(val) => setBsiLoanNum("maxPlafondAbsolute", val)}
                       data-testid="bsi-max-plafond-input"
                     />
                   </div>
@@ -790,13 +782,10 @@ function DynamicPartnerParams({ user }) {
                       </div>
                       <div>
                         <Label>Biaya Materai (Rp)</Label>
-                        <Input
-                          type="number"
-                          step="10000"
+                        <CurrencyInput
                           disabled={!canEdit}
                           value={bsiProductDraft.fees?.materaiFee ?? 100000}
-                          onChange={(e) => setBsiFeeNum("materaiFee", e.target.value)}
-                          className="lp-num"
+                          onChange={(val) => setBsiFeeNum("materaiFee", val)}
                         />
                       </div>
                     </div>
@@ -877,13 +866,10 @@ function DynamicPartnerParams({ user }) {
                     </div>
                     <div>
                       <Label>Batas Santunan Simas Pensiun (Rp)</Label>
-                      <Input
-                        type="number"
-                        step="10000000"
+                      <CurrencyInput
                         disabled={!canEdit}
                         value={bsiProductDraft.insurance?.maxSumAssured ?? 500000000}
-                        onChange={(e) => setBsiInsNum("maxSumAssured", e.target.value)}
-                        className="lp-num"
+                        onChange={(val) => setBsiInsNum("maxSumAssured", val)}
                       />
                     </div>
                     <div>
@@ -921,7 +907,7 @@ function DynamicPartnerParams({ user }) {
               <div><Label>Bunga Reguler Plus &ge; {draft.regulerMaxAgeYears ?? 66} Thn (% p.a.)</Label><Input type="number" step="0.1" disabled={!canEdit} value={draft.interestRatePlusAnnual ?? 12} onChange={(e) => setNum("interestRatePlusAnnual", e.target.value)} className="lp-num" /></div>
               <div><Label>DSR Gaji Pokok / IDPB (%)</Label><Input type="number" step="0.5" disabled={!canEdit} value={draft.maxInstallmentRatio} onChange={(e) => setNum("maxInstallmentRatio", e.target.value)} className="lp-num" /></div>
               <div><Label>Potongan Estimasi Gaji Pokok (%)</Label><Input type="number" step="0.5" disabled={!canEdit} value={draft.pensionDeductionPercent ?? 13} onChange={(e) => setNum("pensionDeductionPercent", e.target.value)} className="lp-num" /></div>
-              <div><Label>Batas Plafond Maksimal (Rp)</Label><Input type="number" step="10000000" disabled={!canEdit} value={draft.maxPlafondAbsolute} onChange={(e) => setNum("maxPlafondAbsolute", e.target.value)} className="lp-num" /></div>
+              <div><Label>Batas Plafond Maksimal (Rp)</Label><CurrencyInput disabled={!canEdit} value={draft.maxPlafondAbsolute} onChange={(val) => setNum("maxPlafondAbsolute", val)} /></div>
               <div><Label>Tenor Maksimal (Bulan)</Label><Input type="number" disabled={!canEdit} value={draft.maxTenorMonths} onChange={(e) => setNum("maxTenorMonths", e.target.value)} className="lp-num" /></div>
               <div><Label>Batas Usia Reguler (&lt; Thn)</Label><Input type="number" disabled={!canEdit} value={draft.regulerMaxAgeYears ?? 66} onChange={(e) => setNum("regulerMaxAgeYears", e.target.value)} className="lp-num" data-testid="mestika-reguler-max-age-input" /></div>
               <div><Label>Batas Notice Usia (&ge; Thn, Tidak Ditolak)</Label><Input type="number" disabled={!canEdit} value={draft.maxEntryAgeYears ?? 69} onChange={(e) => setNum("maxEntryAgeYears", e.target.value)} className="lp-num" data-testid="mestika-notice-age-input" /></div>
@@ -1008,13 +994,13 @@ function DynamicPartnerParams({ user }) {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div><Label>Suku Bunga (% per tahun)</Label><Input type="number" step="0.05" disabled={!canEdit} value={draft.interestRateAnnual} onChange={(e) => setNum("interestRateAnnual", e.target.value)} className="lp-num" data-testid="param-interest-input" /></div>
               <div><Label>DSR / Rasio Angsuran Maks (%)</Label><Input type="number" step="0.5" disabled={!canEdit} value={draft.maxInstallmentRatio} onChange={(e) => setNum("maxInstallmentRatio", e.target.value)} className="lp-num" /></div>
-              <div><Label>Plafond Maksimal (Rp)</Label><Input type="number" step="5000000" disabled={!canEdit} value={draft.maxPlafondAbsolute} onChange={(e) => setNum("maxPlafondAbsolute", e.target.value)} className="lp-num" /></div>
+              <div><Label>Plafond Maksimal (Rp)</Label><CurrencyInput disabled={!canEdit} value={draft.maxPlafondAbsolute} onChange={(val) => setNum("maxPlafondAbsolute", val)} /></div>
               <div><Label>Tenor Maksimal (Bulan)</Label><Input type="number" disabled={!canEdit} value={draft.maxTenorMonths} onChange={(e) => setNum("maxTenorMonths", e.target.value)} className="lp-num" /></div>
               <div><Label>Usia Masuk Maksimal (Thn)</Label><Input type="number" disabled={!canEdit} value={draft.maxEntryAgeYears} onChange={(e) => setNum("maxEntryAgeYears", e.target.value)} className="lp-num" /></div>
               <div><Label>Usia Lunas Maksimal (Thn)</Label><Input type="number" disabled={!canEdit} value={draft.maxEndAgeYears} onChange={(e) => setNum("maxEndAgeYears", e.target.value)} className="lp-num" /></div>
               <div><Label>Biaya Provisi (%)</Label><Input type="number" step="0.1" disabled={!canEdit} value={draft.provisionRatePercent} onChange={(e) => setNum("provisionRatePercent", e.target.value)} className="lp-num" /></div>
               <div><Label>Tarif Asuransi / Risiko (%)</Label><Input type="number" step="0.1" disabled={!canEdit} value={draft.insuranceRatePercent} onChange={(e) => setNum("insuranceRatePercent", e.target.value)} className="lp-num" /></div>
-              <div><Label>Biaya Administrasi (Rp)</Label><Input type="number" step="50000" disabled={!canEdit} value={draft.adminFee} onChange={(e) => setNum("adminFee", e.target.value)} className="lp-num" /></div>
+              <div><Label>Biaya Administrasi (Rp)</Label><CurrencyInput disabled={!canEdit} value={draft.adminFee} onChange={(val) => setNum("adminFee", val)} /></div>
               <div><Label>Retensi Angsuran (×)</Label><Input type="number" disabled={!canEdit} value={draft.retentionMultiplier} onChange={(e) => setNum("retentionMultiplier", e.target.value)} className="lp-num" /></div>
             </div>
           )}
@@ -1053,22 +1039,22 @@ function DynamicPartnerParams({ user }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-[#351080]">{prop.partner_name}</p>
                     {prop.product_key && (
-                      <span className="rounded-md bg-[#078D67]/15 px-2 py-0.5 text-[11px] font-bold text-[#078D67]">
+                      <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-[#046C4E]">
                         Produk: {prop.product_key}
                       </span>
                     )}
                     {prop.base_policy_version && (
-                      <span className="font-mono text-[11px] text-slate-500">
+                      <span className="font-mono text-[11px] text-slate-600">
                         ({prop.base_policy_version} → {prop.target_policy_version || "baru"})
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-600">{prop.reason}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">Diusulkan oleh {prop.proposed_by_name} • Status: <b>{prop.status}</b></p>
+                  <p className="text-xs text-slate-700">{prop.reason}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">Diusulkan oleh {prop.proposed_by_name} • Status: <b>{prop.status}</b></p>
                 </div>
                 {user.role === "super_admin" && prop.status === "PENDING" && (
                   <div className="flex shrink-0 gap-2">
-                    <Button size="sm" className="bg-[#078D67] hover:bg-[#067556]" onClick={() => decideProposal(prop.id, "APPROVE")} data-testid={`approve-prop-${prop.id}`}>
+                    <Button size="sm" className="bg-[#046C4E] hover:bg-[#03543F] text-white" onClick={() => decideProposal(prop.id, "APPROVE")} data-testid={`approve-prop-${prop.id}`}>
                       <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Setujui
                     </Button>
                     <Button size="sm" variant="outline" className="text-red-600" onClick={() => decideProposal(prop.id, "REJECT")} data-testid={`reject-prop-${prop.id}`}>
@@ -1171,12 +1157,12 @@ function UserProfileCard({ user }) {
       </div>
 
       <div className="grid gap-3 pt-1 text-xs sm:grid-cols-2">
-        <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-3">
-          <span className="font-medium text-slate-400">ID Pengguna</span>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <span className="font-medium text-slate-600">ID Pengguna</span>
           <p className="mt-0.5 font-mono font-bold text-slate-800">{user.id}</p>
         </div>
-        <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-3">
-          <span className="font-medium text-slate-400">Penempatan Wilayah</span>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <span className="font-medium text-slate-600">Penempatan Wilayah</span>
           <p className="mt-0.5 font-semibold text-slate-800">{user.branch || "Kantor Pusat Operasional"}</p>
         </div>
       </div>
@@ -1195,13 +1181,13 @@ function AppSystemInfoCard() {
   return (
     <section className="lp-card space-y-4 p-6" data-testid="app-info-card">
       <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-        <Smartphone className="h-5 w-5 text-[#078D67]" />
-        <h2 className="font-display font-bold text-slate-900">Informasi SuperApps PWA</h2>
+        <Smartphone className="h-5 w-5 text-[#046C4E]" />
+        <h2 className="font-display font-bold text-slate-900">Informasi Aplikasi</h2>
       </div>
 
       <div className="space-y-3 text-xs">
-        <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/80 p-3">
-          <span className="font-medium text-slate-500">Versi SuperApps Enterprise</span>
+        <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+          <span className="font-medium text-slate-600">Versi Aplikasi</span>
           <span className="font-mono font-bold text-[#351080]">v2.6.2 (Production Ready)</span>
         </div>
         <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/80 p-3">
@@ -1247,13 +1233,13 @@ function AccountLogout({ user }) {
         </div>
       </div>
       <Button
-        variant="destructive"
+        variant="outline"
         onClick={handleLogout}
-        className="w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 font-bold"
+        className="w-full flex items-center justify-center gap-2 border-slate-300 bg-white font-semibold text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
         data-testid="settings-logout-btn"
       >
         <LogOut className="h-4 w-4" />
-        <span>Keluar dari Akun (Logout)</span>
+        <span>Keluar dari Akun</span>
       </Button>
     </section>
   );
@@ -1275,21 +1261,21 @@ export default function SettingsPage() {
         }
       />
       {isCentral ? (
-        <div className="grid gap-6 xl:grid-cols-[1.55fr_1fr]">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
           <DynamicPartnerParams user={user} />
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <AccountLogout user={user} />
             <ChangePassword />
             {user.role === "super_admin" && <Backup />}
           </div>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-6">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-6">
             <UserProfileCard user={user} />
             <AccountLogout user={user} />
           </div>
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <ChangePassword />
             <AppSystemInfoCard />
           </div>

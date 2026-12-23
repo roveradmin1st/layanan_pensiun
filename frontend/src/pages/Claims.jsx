@@ -13,8 +13,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 
 const STATUSES = ["DRAFT", "SUBMITTED", "REVIEW", "REVISION", "APPROVED", "PAID", "REJECTED"];
-const CLS = { DRAFT: "bg-slate-100 text-slate-600", SUBMITTED: "bg-[#5720B8]/10 text-[#5720B8]", REVIEW: "bg-[#17223B]/8 text-[#17223B]",
-  REVISION: "bg-[#F28A19]/12 text-[#B5620A]", APPROVED: "bg-[#078D67]/10 text-[#078D67]", PAID: "bg-[#078D67] text-white", REJECTED: "bg-red-50 text-red-700" };
+const CLS = { DRAFT: "bg-slate-100 text-slate-700", SUBMITTED: "bg-[#351080]/10 text-[#351080]", REVIEW: "bg-[#17223B]/10 text-[#17223B]",
+  REVISION: "bg-amber-50 text-amber-800 border border-amber-200", APPROVED: "bg-emerald-50 text-[#046C4E] border border-emerald-200", PAID: "bg-[#046C4E] text-white", REJECTED: "bg-red-50 text-red-700" };
 const Badge = ({ s }) => <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${CLS[s]}`} data-testid={`claim-status-${s}`}>{s}</span>;
 const sel = "h-10 w-full rounded-md border border-input bg-white px-3 text-sm";
 
@@ -414,8 +414,8 @@ export default function Claims() {
         actions={
           <div className="flex items-center gap-2">
             {user.bank_scope === "bsi_only" ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#078D67]" data-testid="scope-badge-claims-bsi">
-                <span className="h-2 w-2 rounded-full bg-[#078D67] animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#046C4E]" data-testid="scope-badge-claims-bsi">
+                <span className="h-2 w-2 rounded-full bg-[#046C4E]" />
                 Otoritas: Khusus BSI
               </span>
             ) : user.role === "admin_branch" ? (
@@ -511,7 +511,7 @@ export default function Claims() {
             >
               <div className="mt-2 flex items-center justify-between rounded-lg bg-slate-50 p-2 text-xs">
                 <span className="text-slate-500">Nominal Insentif:</span>
-                <span className="font-bold text-[#078D67] lp-num">
+                <span className="font-bold text-[#046C4E] lp-num">
                   {c.amount != null ? rp(c.amount) : "Menunggu penetapan"}
                 </span>
               </div>

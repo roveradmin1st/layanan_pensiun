@@ -45,7 +45,7 @@ export default function CurrencyInput({
 
   return (
     <div className="relative flex items-center">
-      <span className="pointer-events-none absolute left-3 select-none text-xs font-semibold text-slate-400">
+      <span className="pointer-events-none absolute left-3 select-none text-xs font-semibold text-slate-600">
         Rp
       </span>
       <input

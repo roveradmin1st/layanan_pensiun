@@ -76,30 +76,32 @@ export default function ImportLeads() {
           </Button>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-5">
-        <div className="lp-card p-6 lg:col-span-2">
+      <div className="space-y-6">
+        <div className="lp-card min-w-0 p-5 sm:p-6">
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <div className="min-w-0">
           {/* Opsi Jalur Distribusi */}
           <div className="mb-4 space-y-1.5">
             <Label htmlFor="distribution-mode-select" className="text-xs font-semibold text-slate-700">
               Jalur Distribusi Leads
             </Label>
             <Select value={distributionMode} onValueChange={setDistributionMode}>
-              <SelectTrigger id="distribution-mode-select" data-testid="distribution-mode-select">
+              <SelectTrigger id="distribution-mode-select" className="w-full min-w-0 [&>span]:truncate" data-testid="distribution-mode-select">
                 <SelectValue placeholder="Pilih Jalur Distribusi" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="auto_round_robin">
-                  {isSalesManager ? "⚡ Otomatis (Round-Robin ke Tim Marketing Saya)" : "⚡ Otomatis (Round-Robin ke Marketing Cabang)"}
+                  {isSalesManager ? "Otomatis (Round-Robin ke Tim Marketing Saya)" : "Otomatis (Round-Robin ke Marketing Cabang)"}
                 </SelectItem>
                 <SelectItem value="sm_queue">
-                  {isSalesManager ? "👔 Antrean Saya (Dikelola & Dialokasikan Mandiri)" : "👔 Antrean Sales Manager (Dikelola & Dialokasikan SM)"}
+                  {isSalesManager ? "Antrean Saya (Dikelola & Dialokasikan Mandiri)" : "Antrean Sales Manager (Dikelola & Dialokasikan SM)"}
                 </SelectItem>
                 {!isSalesManager && (
-                  <SelectItem value="branch_pool">🏢 Pool Cadangan Cabang (Bisa Diminta Marketing)</SelectItem>
+                  <SelectItem value="branch_pool">Pool Cadangan Cabang (Bisa Diminta Marketing)</SelectItem>
                 )}
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-600">
               {distributionMode === "auto_round_robin"
                 ? "Leads langsung dialokasikan ke Marketing produktif di cabang terkait dengan prioritas kecocokan Kota Domisili."
                 : distributionMode === "sm_queue"
@@ -115,14 +117,14 @@ export default function ImportLeads() {
                 Alokasi Cabang Tujuan (Opsional)
               </Label>
               <Select value={targetBranch} onValueChange={(val) => { setTargetBranch(val); setTargetManagerId("auto"); }}>
-                <SelectTrigger id="target-branch-select" data-testid="target-branch-select">
+                <SelectTrigger id="target-branch-select" className="w-full min-w-0 [&>span]:truncate" data-testid="target-branch-select">
                   <SelectValue placeholder="Pilih Cabang atau Otomatis" />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
-                  <SelectItem value="auto">⚡ Otomatis (Sesuai Kolom Cabang / Kota)</SelectItem>
+                  <SelectItem value="auto">Otomatis (Sesuai Kolom Cabang / Kota)</SelectItem>
                   {KANWIL_BRANCHES.map((k) => (
                     <div key={k.code} className="py-1">
-                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50">
+                      <div className="px-2 py-0.5 text-[11px] font-semibold text-slate-600 bg-slate-50">
                         {k.code} - {k.name}
                       </div>
                       {k.branches.map((b) => (
@@ -134,7 +136,7 @@ export default function ImportLeads() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-600">
                 {targetBranch === "auto"
                   ? "Sistem membaca kolom Cabang/Kota dan membagikan ke cabang terkait."
                   : `Semua baris dalam file ini akan dipetakan ke cabang ${targetBranch}.`}
@@ -143,7 +145,7 @@ export default function ImportLeads() {
           ) : (
             <div className="mb-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600 border border-slate-200">
               <span className="font-bold text-slate-800">Cakupan Cabang:</span> {user?.branch || "Cabang Terdaftar"}
-              <p className="mt-0.5 text-[11px] text-slate-500">Seluruh leads yang diimpor akan otomatis masuk ke cakupan cabang Anda.</p>
+              <p className="mt-0.5 text-[11px] text-slate-600">Seluruh leads yang diimpor akan otomatis masuk ke cakupan cabang Anda.</p>
             </div>
           )}
 
@@ -151,7 +153,7 @@ export default function ImportLeads() {
           {isSalesManager ? (
             <div className="mb-4 rounded-lg bg-purple-50/70 p-3 text-xs text-purple-900 border border-purple-200">
               <span className="font-bold text-[#351080]">Tim Sales Manager:</span> {user?.name} ({user?.branch})
-              <p className="mt-0.5 text-[11px] text-purple-700">Leads yang Anda impor khusus masuk ke tim marketing di bawah binaan Anda.</p>
+              <p className="mt-0.5 text-[11px] text-purple-800">Leads yang Anda impor khusus masuk ke tim marketing di bawah binaan Anda.</p>
             </div>
           ) : filteredManagers.length > 0 && (
             <div className="mb-4 space-y-1.5">
@@ -159,11 +161,11 @@ export default function ImportLeads() {
                 Sales Manager Tujuan (Opsional)
               </Label>
               <Select value={targetManagerId} onValueChange={setTargetManagerId}>
-                <SelectTrigger id="target-manager-select" data-testid="target-manager-select">
+                <SelectTrigger id="target-manager-select" className="w-full min-w-0 [&>span]:truncate" data-testid="target-manager-select">
                   <SelectValue placeholder="Pilih Sales Manager" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="auto">⚡ Otomatis / Distribusi Adil Antar SM</SelectItem>
+                  <SelectItem value="auto">Otomatis / Distribusi Adil Antar SM</SelectItem>
                   {filteredManagers.map((sm) => (
                     <SelectItem key={sm.id} value={sm.id}>
                       {sm.name} ({sm.branch})
@@ -174,14 +176,17 @@ export default function ImportLeads() {
             </div>
           )}
 
+          </div>
+
+          <div className="min-w-0">
           <button
             onClick={() => ref.current.click()}
-            className="flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#5720B8]/25 bg-[#5720B8]/[0.03] px-6 py-10 text-center transition-colors hover:border-[#5720B8]/50"
+            className="flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#351080]/25 bg-[#351080]/[0.03] px-6 py-10 text-center transition-colors hover:border-[#351080]/50"
             data-testid="import-dropzone"
           >
-            {file ? <FileSpreadsheet className="h-10 w-10 text-[#078D67]" /> : <UploadCloud className="h-10 w-10 text-[#351080]" />}
-            <p className="mt-3 font-semibold text-[#17223B]">{file ? file.name : "Pilih file .xlsx atau .csv"}</p>
-            <p className="mt-1 text-xs text-slate-500">Maksimal 10 MB • Format Excel (.xlsx) atau CSV standar</p>
+            {file ? <FileSpreadsheet className="h-10 w-10 text-[#046C4E]" /> : <UploadCloud className="h-10 w-10 text-[#351080]" />}
+            <p className="mt-3 max-w-full truncate font-semibold text-[#17223B]">{file ? file.name : "Pilih file .xlsx atau .csv"}</p>
+            <p className="mt-1 text-xs text-slate-600">Maksimal 10 MB • Format Excel (.xlsx) atau CSV standar</p>
           </button>
           <input
             ref={ref}
@@ -196,26 +201,26 @@ export default function ImportLeads() {
           </CtaButton>
 
           {result && (
-            <div className="mt-5 rounded-xl border border-[#078D67]/20 bg-[#078D67]/5 p-4 text-sm" data-testid="import-result">
-              <p className="flex items-center gap-2 font-semibold text-[#078D67]">
-                <CheckCircle2 className="h-4 w-4" />Impor & Distribusi Berhasil
+            <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm" data-testid="import-result">
+              <p className="flex items-center gap-2 font-semibold text-[#046C4E]">
+                <CheckCircle2 className="h-4 w-4" />Impor &amp; Distribusi Berhasil
               </p>
               <div className="mt-2 space-y-1 text-xs text-slate-700">
                 <p>
                   Total Baris: <b>{result.total_rows}</b> • Baru: <b>{result.inserted}</b> • Duplikat: <b>{result.skipped_duplicates}</b> • Gagal: <b>{result.error_count}</b>
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800">
-                    ✓ Marketing: {result.assigned_count || 0}
+                  <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-semibold text-[#046C4E]">
+                    Marketing: {result.assigned_count || 0}
                   </span>
                   {result.sm_queue_count > 0 && (
-                    <span className="rounded-md bg-purple-100 px-2 py-0.5 font-bold text-purple-800">
-                      👔 Antrean SM: {result.sm_queue_count}
+                    <span className="rounded-md bg-purple-100 px-2 py-0.5 font-semibold text-[#351080]">
+                      Antrean SM: {result.sm_queue_count}
                     </span>
                   )}
                   {result.unassigned_count > 0 && (
-                    <span className="rounded-md bg-amber-100 px-2 py-0.5 font-bold text-amber-800">
-                      ⚠ Pool Cabang: {result.unassigned_count}
+                    <span className="rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
+                      Pool Cabang: {result.unassigned_count}
                     </span>
                   )}
                 </div>
@@ -242,11 +247,13 @@ export default function ImportLeads() {
               )}
             </div>
           )}
+          </div>
+          </div>
         </div>
 
-        <div className="lp-card lg:col-span-3">
+        <div className="lp-card min-w-0 overflow-hidden">
           <div className="border-b border-slate-100 px-6 py-4">
-            <h2 className="font-display font-bold text-[#17223B]">Riwayat Impor & Distribusi</h2>
+            <h2 className="font-display font-bold text-[#17223B]">Riwayat Impor &amp; Distribusi</h2>
           </div>
           
           <DesktopTable testid="import-history-table">
@@ -266,14 +273,14 @@ export default function ImportLeads() {
               <TableBody>
                 {history.map((h) => (
                   <TableRow key={h.id}>
-                    <TableCell className="font-medium text-[#17223B]">{h.filename}</TableCell>
-                    <TableCell>{h.user_name}</TableCell>
-                    <TableCell className="font-semibold text-[#078D67] lp-num">+{h.inserted}</TableCell>
-                    <TableCell className="text-emerald-700 font-semibold lp-num">{h.assigned_count ?? h.inserted}</TableCell>
-                    <TableCell className="text-purple-700 font-semibold lp-num">{h.sm_queue_count ?? 0}</TableCell>
-                    <TableCell className="text-amber-700 lp-num">{h.unassigned_count ?? 0}</TableCell>
+                    <TableCell className="max-w-[200px] truncate font-medium text-[#17223B]" title={h.filename}>{h.filename}</TableCell>
+                    <TableCell className="max-w-[140px] truncate text-xs text-slate-700" title={h.user_name}>{h.user_name}</TableCell>
+                    <TableCell className="font-semibold text-[#046C4E] lp-num">+{h.inserted}</TableCell>
+                    <TableCell className="text-[#046C4E] font-semibold lp-num">{h.assigned_count ?? h.inserted}</TableCell>
+                    <TableCell className="text-[#351080] font-semibold lp-num">{h.sm_queue_count ?? 0}</TableCell>
+                    <TableCell className="text-amber-800 lp-num">{h.unassigned_count ?? 0}</TableCell>
                     <TableCell className="lp-num">{h.skipped_duplicates}</TableCell>
-                    <TableCell className="text-xs text-slate-500">{fmtDateTime(h.created_at)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-slate-600">{fmtDateTime(h.created_at)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -287,13 +294,13 @@ export default function ImportLeads() {
                 testid={`import-history-card-${h.id}`}
                 title={h.filename}
                 subtitle={`Oleh: ${h.user_name}`}
-                badge={<span className="font-bold text-xs text-[#078D67]">+{h.inserted} Baru</span>}
+                badge={<span className="font-semibold text-xs text-[#046C4E]">+{h.inserted} Baru</span>}
                 meta={[fmtDateTime(h.created_at)]}
               >
-                <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-500">
-                  <span>Marketing: <b className="text-emerald-700">{h.assigned_count ?? h.inserted}</b></span>
-                  <span>Antrean SM: <b className="text-purple-700">{h.sm_queue_count ?? 0}</b></span>
-                  <span>Pool: <b className="text-amber-700">{h.unassigned_count ?? 0}</b></span>
+                <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-600">
+                  <span>Marketing: <b className="text-[#046C4E]">{h.assigned_count ?? h.inserted}</b></span>
+                  <span>Antrean SM: <b className="text-[#351080]">{h.sm_queue_count ?? 0}</b></span>
+                  <span>Pool: <b className="text-amber-800">{h.unassigned_count ?? 0}</b></span>
                   <span>Duplikat: <b className="text-slate-700">{h.skipped_duplicates}</b></span>
                 </div>
               </ListCard>

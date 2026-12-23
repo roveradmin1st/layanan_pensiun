@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Sparkles,
+  ArrowLeftRight,
   RotateCcw,
   Loader2,
   ShieldCheck,
@@ -252,7 +252,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
           <DialogHeader>
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#351080] text-white shadow-sm">
-                <Sparkles className="h-4 w-4" />
+                <ArrowLeftRight className="h-4 w-4" />
               </div>
               <div className="min-w-0">
                 <DialogTitle className="font-display text-base font-bold text-slate-900 sm:text-lg">
@@ -283,7 +283,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#351080]" />
+              <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-[#351080]" />
               <span className="truncate">Distribusi Otomatis</span>
             </button>
             <button
@@ -345,7 +345,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
                 className="mt-1 h-9 w-full max-w-full truncate rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800"
                 data-testid="autodist-branch-select"
               >
-                <option value="">⚡ Seluruh Cabang Nasional</option>
+                <option value="">Seluruh Cabang Nasional</option>
                 {KANWIL_BRANCHES.map((k) => (
                   <optgroup key={k.code} label={`${k.code} — ${k.name}`}>
                     {k.branches.map((b) => (
@@ -756,7 +756,7 @@ export default function AutoDistributeModal({ open, onOpenChange, onExecuted }) 
               ) : modeTab === "recall" ? (
                 <RotateCcw className="mr-1.5 h-4 w-4" />
               ) : (
-                <Sparkles className="mr-1.5 h-4 w-4" />
+                <ArrowLeftRight className="mr-1.5 h-4 w-4" />
               )}
               {executeLabel}
             </CtaButton>

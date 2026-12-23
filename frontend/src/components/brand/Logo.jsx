@@ -63,7 +63,7 @@ export const PartnerLogo = ({ bankKey, size = "md", variant = "icon", className 
   if (bankKey === "mandiri_taspen" || bankKey === "bank_mantap") {
     return (
       <div
-        className={`flex items-center justify-center rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-extrabold shadow-xs shrink-0 text-[10px] tracking-tight ${sz} ${className}`}
+        className={`flex items-center justify-center rounded-full bg-slate-50 text-[#17223B] border border-slate-200 font-bold shadow-xs shrink-0 text-[10px] tracking-tight ${sz} ${className}`}
         title="Bank Mandiri Taspen"
       >
         MTP
@@ -74,7 +74,7 @@ export const PartnerLogo = ({ bankKey, size = "md", variant = "icon", className 
   if (bankKey === "bank_mnc") {
     return (
       <div
-        className={`flex items-center justify-center rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-extrabold shadow-xs shrink-0 text-[10px] tracking-tight ${sz} ${className}`}
+        className={`flex items-center justify-center rounded-full bg-slate-50 text-[#17223B] border border-slate-200 font-bold shadow-xs shrink-0 text-[10px] tracking-tight ${sz} ${className}`}
         title="Bank MNC"
       >
         MNC

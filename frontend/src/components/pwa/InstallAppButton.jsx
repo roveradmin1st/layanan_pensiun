@@ -60,15 +60,10 @@ export default function InstallAppButton({ variant = "sidebar", className = "" }
           type="button"
           onClick={handleClick}
           data-testid="pwa-install-sidebar"
-          className={`mb-2.5 flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-xs font-semibold text-[#17223B] transition hover:border-[#351080]/40 hover:bg-slate-50 ${className}`}
+          className={`mb-2.5 flex w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-xs font-semibold text-[#17223B] transition hover:border-[#351080]/40 hover:bg-slate-50 ${className}`}
         >
-          <span className="flex items-center gap-2">
-            <Smartphone className="h-4 w-4 shrink-0 text-[#351080]" />
-            <span>Pasang Aplikasi di HP</span>
-          </span>
-          <span className="rounded bg-[#351080]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#351080]">
-            Aplikasi
-          </span>
+          <Smartphone className="h-4 w-4 shrink-0 text-[#351080]" />
+          <span>Pasang Aplikasi di HP</span>
         </button>
       )}
 
@@ -81,7 +76,7 @@ export default function InstallAppButton({ variant = "sidebar", className = "" }
             <Smartphone className="h-4 w-4 shrink-0 text-[#351080]" />
             <div className="min-w-0">
               <p className="truncate text-xs font-bold text-[#17223B]">Gunakan sebagai Aplikasi HP</p>
-              <p className="truncate text-[11px] text-slate-500">Tampilan layar penuh tanpa bar alamat browser</p>
+              <p className="truncate text-[11px] text-slate-600">Tampilan layar penuh tanpa bar alamat browser</p>
             </div>
           </div>
           <Button
@@ -104,7 +99,7 @@ export default function InstallAppButton({ variant = "sidebar", className = "" }
             <DialogTitle className="text-base font-bold text-[#17223B]">
               Pasang Aplikasi Layanan Pensiunan
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
+            <DialogDescription className="text-xs text-slate-600">
               Ikuti langkah singkat berikut agar aplikasi berjalan layar penuh seperti aplikasi Android tanpa bar alamat web.
             </DialogDescription>
           </DialogHeader>

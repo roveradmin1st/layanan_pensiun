@@ -15,7 +15,7 @@ import {
   XCircle,
   FileSpreadsheet,
   MapPin,
-  Sparkles,
+  ArrowLeftRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg } from "../lib/api";
@@ -253,7 +253,7 @@ function LeadRequestModal({ open, onOpenChange, requestMeta, user, onSaved }) {
 
             <div>
               <Label className="text-xs font-semibold text-slate-700">
-                Alasan / Rencana Prospek Kanvasing <span className="text-slate-400 font-normal">(Opsional)</span>
+                Alasan / Rencana Prospek Kanvasing <span className="text-slate-600 font-normal">(Opsional)</span>
               </Label>
               <Textarea
                 rows={2}
@@ -305,7 +305,7 @@ function LeadRequestHistoryDialog({ open, onOpenChange, requests }) {
 
         <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100">
           {!items.length ? (
-            <p className="py-8 text-center text-xs text-slate-400">Belum ada riwayat permohonan data.</p>
+            <p className="py-8 text-center text-xs text-slate-600">Belum ada riwayat permohonan data.</p>
           ) : (
             items.map((r) => {
               const isPending = r.status === "PENDING";
@@ -420,7 +420,7 @@ function AdminRequestsPanel({ requests, onRefresh, canApprove }) {
           <TableBody>
             {!items.length ? (
               <TableRow>
-                <TableCell colSpan={9} className="py-8 text-center text-xs text-slate-400">
+                <TableCell colSpan={9} className="py-8 text-center text-xs text-slate-600">
                   Tidak ada permohonan data prospek saat ini.
                 </TableCell>
               </TableRow>
@@ -436,7 +436,7 @@ function AdminRequestsPanel({ requests, onRefresh, canApprove }) {
                     <TableCell className="whitespace-nowrap text-slate-600">{fmtDateTime(r.created_at)}</TableCell>
                     <TableCell className="font-bold text-slate-900">
                       {r.requester_name}
-                      <span className="block font-normal text-[11px] text-slate-400">
+                      <span className="block font-normal text-[11px] text-slate-600">
                         {r.requester_email}
                         {r.sales_manager_name ? ` • SM: ${r.sales_manager_name}` : ""}
                       </span>
@@ -456,7 +456,7 @@ function AdminRequestsPanel({ requests, onRefresh, canApprove }) {
                       <span className="block font-medium">
                         {r.target_segment === "prapen" ? "Prapensiun ASN" : r.target_segment === "pensiun" ? "Pensiunan Murni" : "Semua Segmen"}
                       </span>
-                      <span className="text-[11px] text-slate-400">Bank: {r.target_bank}</span>
+                      <span className="text-[11px] text-slate-600">Bank: {r.target_bank}</span>
                     </TableCell>
                     <TableCell className="max-w-[180px] truncate text-slate-500" title={r.notes}>
                       {r.notes || "-"}
@@ -502,7 +502,7 @@ function AdminRequestsPanel({ requests, onRefresh, canApprove }) {
                           Menunggu otorisasi Admin Operasional
                         </span>
                       ) : (
-                        <span className="text-[11px] text-slate-400 italic">
+                        <span className="text-[11px] text-slate-600 italic">
                           {isApproved ? `Disetujui ${fmtDateTime(r.processed_at)}` : `Ditolak: ${r.admin_notes || "-"}`}
                         </span>
                       )}
@@ -606,7 +606,7 @@ function MarketingRequestsPanel({ requestMeta, onOpenRequestModal }) {
           <TableBody>
             {!items.length ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-xs text-slate-400">
+                <TableCell colSpan={7} className="py-10 text-center text-xs text-slate-600">
                   Belum ada permohonan data yang diajukan. Klik &ldquo;Ajukan Permintaan Data Baru&rdquo; untuk meminta alokasi leads ke Admin Operasional.
                 </TableCell>
               </TableRow>
@@ -632,7 +632,7 @@ function MarketingRequestsPanel({ requestMeta, onOpenRequestModal }) {
                           ? "Pensiunan Murni"
                           : "Semua Segmen"}
                       </span>
-                      <span className="text-[11px] text-slate-400">Bank: {r.target_bank || "all"}</span>
+                      <span className="text-[11px] text-slate-600">Bank: {r.target_bank || "all"}</span>
                     </TableCell>
                     <TableCell className="max-w-[200px] truncate text-slate-500" title={r.notes}>
                       {r.notes || "-"}
@@ -776,10 +776,10 @@ export default function Leads({ defaultTab = "leads" }) {
                 <Button
                   variant="outline"
                   onClick={() => setAutoDistOpen(true)}
-                  className="h-10 border-[#351080] bg-[#351080]/5 text-[#351080] font-bold hover:bg-[#351080]/10"
+                  className="h-10 border-[#351080] bg-[#351080]/5 text-[#351080] font-semibold hover:bg-[#351080]/10"
                   data-testid="auto-distribute-button"
                 >
-                  <Sparkles className="mr-2 h-4 w-4" />
+                  <ArrowLeftRight className="mr-2 h-4 w-4" />
                   Distribusi Otomatis Leads
                 </Button>
               )}
@@ -930,7 +930,7 @@ export default function Leads({ defaultTab = "leads" }) {
           {/* Filter Bar Responsif */}
           <div className="flex flex-col gap-2.5 border-b border-slate-100 p-3 sm:p-4 lg:flex-row lg:items-center">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
               <Input
                 value={f.q}
                 onChange={(e) => setFilter("q", e.target.value)}
@@ -1000,7 +1000,7 @@ export default function Leads({ defaultTab = "leads" }) {
           <DesktopTable>
             <Table>
               <TableHeader>
-                <TableRow className="bg-[#F8F9FD] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <TableRow className="bg-[#FAF9F7] text-xs font-semibold text-slate-700">
                   {admin && (
                     <TableHead className="w-12">
                       <Checkbox
@@ -1043,11 +1043,11 @@ export default function Leads({ defaultTab = "leads" }) {
                       )}
                       <TableCell>
                         <p className="font-semibold text-slate-900">{l.name}</p>
-                        <p className="text-[11px] text-slate-400">NOPEN: {l.nopen || "-"}</p>
+                        <p className="text-[11px] text-slate-600">NOPEN: {l.nopen || "-"}</p>
                       </TableCell>
                       <TableCell>
                         <LeadContactCell lead={l} />
-                        <p className="mt-0.5 text-[11px] text-slate-400">{resolveLeadCityLabel(l) || "-"}</p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">{resolveLeadCityLabel(l) || "-"}</p>
                       </TableCell>
                       <TableCell><StatusBadge status={l.status} /></TableCell>
                       <TableCell><span className="text-xs text-slate-600">{l.branch || "-"}</span></TableCell>
@@ -1059,7 +1059,7 @@ export default function Leads({ defaultTab = "leads" }) {
                             ) : l.owner_type === "sales_manager" && l.sales_manager_name ? (
                               <span className="text-purple-800">Direct SM: {l.sales_manager_name}</span>
                             ) : (
-                              <i className="text-slate-400 font-normal">Belum ditugaskan</i>
+                              <i className="text-slate-600 font-normal">Belum ditugaskan</i>
                             )}
                           </span>
                           {l.sales_manager_name && l.owner_type !== "sales_manager" && (

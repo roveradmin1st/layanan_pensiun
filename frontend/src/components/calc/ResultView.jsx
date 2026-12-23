@@ -35,11 +35,11 @@ const Row = ({ k, v, strong, testid }) => (
 
 const Block = ({ title, accent, children }) => (
   <div className="min-w-0 max-w-full">
-    <p className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#351080]">
+    <p className="mb-2 flex items-center gap-2 text-xs font-bold text-[#17223B]">
       <span className="h-3 w-[3px] shrink-0 rounded" style={{ background: accent }} />
       <span className="break-words">{title}</span>
     </p>
-    <div className="overflow-hidden rounded-lg border border-slate-100 bg-white">{children}</div>
+    <div className="overflow-hidden rounded-lg border border-slate-200/80 bg-white">{children}</div>
   </div>
 );
 
@@ -58,7 +58,7 @@ function ValidationList({ validations }) {
           <span className="text-slate-600">{v.label}</span>
           <span
             className={`flex shrink-0 items-center gap-1 font-semibold ${
-              !v.ok ? "text-red-600" : v.notice ? "text-amber-600" : "text-[#078D67]"
+              !v.ok ? "text-red-600" : v.notice ? "text-amber-600" : "text-[#046C4E]"
             }`}
           >
             {!v.ok ? (
@@ -168,7 +168,7 @@ export function BsiResultView({ r }) {
               <h3 className="font-display text-base sm:text-lg font-bold text-[#17223B]">
                 BANK SYARIAH INDONESIA (BSI)
               </h3>
-              <span className="rounded-full bg-[#078D67]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#078D67]">
+              <span className="rounded-full bg-[#046C4E]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#046C4E]">
                 {isPensiunBerkah
                   ? `Pensiun Berkah • ${bsi.is_atribusi ? "Atribusi Premi" : "Reguler"}`
                   : isTriBerkah
@@ -186,7 +186,7 @@ export function BsiResultView({ r }) {
         <div className="sm:self-center">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-              r.overall_ok ? "bg-[#078D67]/10 text-[#078D67]" : "bg-amber-100 text-amber-800"
+              r.overall_ok ? "bg-[#046C4E]/10 text-[#046C4E]" : "bg-amber-100 text-amber-800"
             }`}
           >
             {r.overall_ok ? (
@@ -209,13 +209,13 @@ export function BsiResultView({ r }) {
           data-testid="bsi-excel-summary-table"
         >
           {/* Executive Banking Header */}
-          <div className="bg-gradient-to-r from-[#065F46] via-[#078D67] to-[#0D9488] px-4 py-3.5 sm:px-6 sm:py-4 text-white">
+          <div className="bg-[#046C4E] px-4 py-3.5 sm:px-6 sm:py-4 text-white">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-100/90">
-                  RINGKASAN PEMBIAYAAN NASABAH
+                <p className="text-[11px] font-semibold text-emerald-100">
+                  Ringkasan Pembiayaan Nasabah
                 </p>
-                <h4 className="mt-0.5 font-display text-base sm:text-lg font-extrabold tracking-tight text-white">
+                <h4 className="mt-0.5 font-display text-base sm:text-lg font-bold tracking-tight text-white">
                   {productHeaderTitle}
                 </h4>
               </div>
@@ -237,7 +237,7 @@ export function BsiResultView({ r }) {
                     key={idx}
                     className="flex items-center gap-2 bg-slate-50/90 -mx-4 px-4 py-2 sm:-mx-6 sm:px-6"
                   >
-                    <span className="h-3.5 w-1 rounded-full bg-[#078D67]" />
+                    <span className="h-3.5 w-1 rounded-full bg-[#046C4E]" />
                     <span className="font-display text-xs font-extrabold uppercase tracking-wider text-[#17223B]">
                       {row.label}
                     </span>
@@ -270,7 +270,7 @@ export function BsiResultView({ r }) {
                       isDash
                         ? "text-slate-400 font-medium pr-3"
                         : row.highlight
-                        ? "font-display text-sm sm:text-base font-extrabold text-[#078D67]"
+                        ? "font-display text-sm sm:text-base font-extrabold text-[#046C4E]"
                         : row.boldVal
                         ? "font-bold text-[#17223B]"
                         : "font-semibold text-slate-800"
@@ -284,18 +284,18 @@ export function BsiResultView({ r }) {
           </div>
 
           {/* Executive Highlight Footer: Terima Bersih */}
-          <div className="border-t-2 border-[#078D67]/20 bg-gradient-to-r from-emerald-50/90 via-teal-50/50 to-amber-50/70 px-4 py-4 sm:px-6">
+          <div className="border-t-2 border-[#046C4E]/20 bg-emerald-50/70 px-4 py-4 sm:px-6">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="block font-display text-sm sm:text-base font-extrabold text-[#17223B]">
+                <span className="block font-display text-sm sm:text-base font-bold text-[#17223B]">
                   Terima Bersih
                 </span>
-                <span className="block text-[11px] font-medium text-slate-500">
+                <span className="block text-[11px] font-medium text-slate-600">
                   Estimasi Dana Cair Bersih Diterima Nasabah
                 </span>
               </div>
               <span
-                className="font-display text-lg sm:text-2xl font-extrabold text-[#078D67] lp-num"
+                className="font-display text-lg sm:text-2xl font-bold text-[#046C4E] lp-num"
                 data-testid="bsi-excel-terima-bersih"
               >
                 {fmtExcelDec2(terimaBersihExact)}
@@ -310,7 +310,7 @@ export function BsiResultView({ r }) {
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 min-w-0">
             <p className="text-[11px] font-semibold text-emerald-800">Angsuran per Bulan ({r.tenor} bln)</p>
-            <p className="mt-1 font-display text-sm sm:text-base font-extrabold text-[#078D67] lp-num break-words" data-testid="result-coop-installment">
+            <p className="mt-1 font-display text-sm sm:text-base font-extrabold text-[#046C4E] lp-num break-words" data-testid="result-coop-installment">
               Rp {fmtExcelDec2(angsPensiunExact)}
             </p>
             <p className="mt-0.5 text-[10px] text-slate-500">
@@ -352,7 +352,7 @@ export function BsiResultView({ r }) {
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 min-w-0">
             <p className="text-[11px] font-semibold text-emerald-800">Angsuran Aktif ({bsi.active_months || 0} bln)</p>
-            <p className="mt-1 font-display text-sm sm:text-base font-extrabold text-[#078D67] lp-num break-words" data-testid="result-bank-installment">
+            <p className="mt-1 font-display text-sm sm:text-base font-extrabold text-[#046C4E] lp-num break-words" data-testid="result-bank-installment">
               {rp(bsi.active_installment || r.bank_installment)}
             </p>
             <p className="mt-0.5 text-[10px] text-slate-500">
@@ -416,7 +416,7 @@ export function BsiResultView({ r }) {
                   <th className={`px-4 py-2.5 text-right ${!bsi.is_atribusi ? "bg-[#351080]/8 text-[#351080]" : ""}`}>
                     1. Reguler {!bsi.is_atribusi && "(Dipilih)"}
                   </th>
-                  <th className={`px-4 py-2.5 text-right ${bsi.is_atribusi ? "bg-[#078D67]/10 text-[#078D67]" : ""}`}>
+                  <th className={`px-4 py-2.5 text-right ${bsi.is_atribusi ? "bg-[#046C4E]/10 text-[#046C4E]" : ""}`}>
                     3. Atribusi Premi {bsi.is_atribusi && "(Dipilih)"}
                   </th>
                 </tr>
@@ -427,7 +427,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2 text-right font-semibold ${!bsi.is_atribusi ? "bg-[#351080]/[0.03]" : ""}`}>
                     {pct(compReg.annual_price_pct)}
                   </td>
-                  <td className={`px-4 py-2 text-right font-semibold ${bsi.is_atribusi ? "bg-[#078D67]/[0.04]" : ""}`}>
+                  <td className={`px-4 py-2 text-right font-semibold ${bsi.is_atribusi ? "bg-[#046C4E]/[0.04]" : ""}`}>
                     {pct(compAtrib.annual_price_pct)}
                   </td>
                 </tr>
@@ -436,7 +436,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2 text-right ${!bsi.is_atribusi ? "bg-[#351080]/[0.03]" : ""}`}>
                     Rp {fmtExcelDec2(compReg.sum_assured)}
                   </td>
-                  <td className={`px-4 py-2 text-right ${bsi.is_atribusi ? "bg-[#078D67]/[0.04]" : ""}`}>
+                  <td className={`px-4 py-2 text-right ${bsi.is_atribusi ? "bg-[#046C4E]/[0.04]" : ""}`}>
                     Rp {fmtExcelDec2(compAtrib.sum_assured)}
                   </td>
                 </tr>
@@ -445,7 +445,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2 text-right ${!bsi.is_atribusi ? "bg-[#351080]/[0.03]" : ""}`}>
                     Rp {fmtExcelDec2(compReg.premium)} (Tunai)
                   </td>
-                  <td className={`px-4 py-2 text-right ${bsi.is_atribusi ? "bg-[#078D67]/[0.04]" : ""}`}>
+                  <td className={`px-4 py-2 text-right ${bsi.is_atribusi ? "bg-[#046C4E]/[0.04]" : ""}`}>
                     Rp {fmtExcelDec2(compAtrib.premium)} (Margin)
                   </td>
                 </tr>
@@ -454,7 +454,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2 text-right font-bold text-[#17223B] ${!bsi.is_atribusi ? "bg-[#351080]/[0.03]" : ""}`}>
                     Rp {fmtExcelDec2(compReg.installment)}
                   </td>
-                  <td className={`px-4 py-2 text-right font-bold text-[#17223B] ${bsi.is_atribusi ? "bg-[#078D67]/[0.04]" : ""}`}>
+                  <td className={`px-4 py-2 text-right font-bold text-[#17223B] ${bsi.is_atribusi ? "bg-[#046C4E]/[0.04]" : ""}`}>
                     Rp {fmtExcelDec2(compAtrib.installment)}
                   </td>
                 </tr>
@@ -463,7 +463,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2 text-right ${!bsi.is_atribusi ? "bg-[#351080]/[0.03]" : ""}`}>
                     Rp {fmtExcelDec2(compReg.blocked_installments, true)}
                   </td>
-                  <td className={`px-4 py-2 text-right ${bsi.is_atribusi ? "bg-[#078D67]/[0.04]" : ""}`}>
+                  <td className={`px-4 py-2 text-right ${bsi.is_atribusi ? "bg-[#046C4E]/[0.04]" : ""}`}>
                     Rp {fmtExcelDec2(compAtrib.blocked_installments)} (2x)
                   </td>
                 </tr>
@@ -472,7 +472,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2.5 text-right font-extrabold text-[#065F46] ${!bsi.is_atribusi ? "bg-[#351080]/[0.05]" : ""}`}>
                     Rp {fmtExcelDec2(compReg.net_disbursement)}
                   </td>
-                  <td className={`px-4 py-2.5 text-right font-extrabold text-[#078D67] ${bsi.is_atribusi ? "bg-[#078D67]/[0.08]" : ""}`}>
+                  <td className={`px-4 py-2.5 text-right font-extrabold text-[#046C4E] ${bsi.is_atribusi ? "bg-[#046C4E]/[0.08]" : ""}`}>
                     Rp {fmtExcelDec2(compAtrib.net_disbursement)}
                   </td>
                 </tr>
@@ -481,7 +481,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2 text-right font-semibold ${!bsi.is_atribusi ? "bg-[#351080]/[0.03]" : ""}`}>
                     Rp {fmtExcelDec2(compReg.remaining_pension_salary)}
                   </td>
-                  <td className={`px-4 py-2 text-right font-semibold ${bsi.is_atribusi ? "bg-[#078D67]/[0.04]" : ""}`}>
+                  <td className={`px-4 py-2 text-right font-semibold ${bsi.is_atribusi ? "bg-[#046C4E]/[0.04]" : ""}`}>
                     Rp {fmtExcelDec2(compAtrib.remaining_pension_salary)}
                   </td>
                 </tr>
@@ -490,7 +490,7 @@ export function BsiResultView({ r }) {
                   <td className={`px-4 py-2 text-right font-bold text-[#351080] ${!bsi.is_atribusi ? "bg-[#351080]/[0.03]" : ""}`}>
                     {rp(compReg.indicative_max_principal)}
                   </td>
-                  <td className={`px-4 py-2 text-right font-bold text-[#078D67] ${bsi.is_atribusi ? "bg-[#078D67]/[0.04]" : ""}`}>
+                  <td className={`px-4 py-2 text-right font-bold text-[#046C4E] ${bsi.is_atribusi ? "bg-[#046C4E]/[0.04]" : ""}`}>
                     {rp(compAtrib.indicative_max_principal)}
                   </td>
                 </tr>
@@ -501,7 +501,7 @@ export function BsiResultView({ r }) {
       )}
 
       {/* Bottom Summary Banner */}
-      <div className="grid gap-px overflow-hidden rounded-xl bg-gradient-to-r from-[#065F46] to-[#078D67] sm:grid-cols-3 shadow-xs">
+      <div className="grid gap-px overflow-hidden rounded-xl bg-[#046C4E] sm:grid-cols-3 shadow-xs">
         <div className="p-3.5 sm:p-5 text-white min-w-0">
           <p className="text-xs text-white/75 font-medium">Terima Bersih Nasabah</p>
           <p className="mt-1 font-display text-xl sm:text-2xl font-bold lp-num break-words" data-testid="result-net">
@@ -1012,9 +1012,9 @@ export function CapitalResultView({ r }) {
       </div>
 
       {/* HIGHLIGHT POINT: PLAFON, TENOR, SISA BERSIH, SISA GAJI */}
-      <div className="overflow-hidden rounded-2xl border border-[#07887E]/25 bg-gradient-to-r from-[#123D39] via-[#0E5953] to-[#07887E] p-4 sm:p-5 text-white shadow-sm">
-        <p className="mb-3 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#9de6dc]">
-          Highlight Point Hasil Simulasi
+      <div className="overflow-hidden rounded-2xl border border-[#123D39]/25 bg-[#123D39] p-4 sm:p-5 text-white shadow-xs">
+        <p className="mb-3 text-xs font-semibold text-emerald-100">
+          Ringkasan Hasil Simulasi
         </p>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-white/15 bg-white/10 p-3.5">

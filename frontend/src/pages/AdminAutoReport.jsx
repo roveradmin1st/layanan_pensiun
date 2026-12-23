@@ -13,7 +13,6 @@ import {
   Save,
   Send,
   ShieldCheck,
-  Sparkles,
   Users
 } from "lucide-react";
 import { api, errMsg } from "../lib/api";
@@ -425,9 +424,9 @@ export default function AdminAutoReport() {
           </div>
 
           {/* Filter Row */}
-          <div className={`grid grid-cols-1 gap-3 ${isSuperAdmin ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
-            <div className="space-y-1.5">
-              <Label htmlFor="ar-date" className="text-xs font-bold text-slate-600">
+          <div className={`grid grid-cols-1 gap-3.5 ${isSuperAdmin ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="ar-date" className="text-xs font-semibold text-slate-700">
                 <span className="inline-flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5" />
                   Tanggal (WIB)
@@ -439,13 +438,13 @@ export default function AdminAutoReport() {
                 value={reportDate}
                 onChange={(e) => setReportDate(e.target.value)}
                 data-testid="admin-report-date-input"
-                className="bg-slate-50 font-semibold text-[#17223B]"
+                className="bg-slate-50 font-medium text-[#17223B]"
               />
             </div>
 
             {isSuperAdmin && (
-              <div className="space-y-1.5">
-                <Label htmlFor="ar-admin" className="text-xs font-bold text-slate-600">Nama Admin</Label>
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="ar-admin" className="text-xs font-semibold text-slate-700">Nama Admin</Label>
                 <select
                   id="ar-admin"
                   value={selectedAdminId}
@@ -460,7 +459,7 @@ export default function AdminAutoReport() {
                     }
                   }}
                   data-testid="admin-report-admin-select"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-[#17223B] focus:outline-none focus:ring-2 focus:ring-[#351080]/30"
+                  className="flex h-10 w-full min-w-0 truncate rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-[#17223B] focus:outline-none focus:ring-2 focus:ring-[#351080]/30"
                 >
                   {availableAdmins.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -471,14 +470,14 @@ export default function AdminAutoReport() {
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="ar-area" className="text-xs font-bold text-slate-600">Area Cakupan</Label>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="ar-area" className="text-xs font-semibold text-slate-700">Area Cakupan</Label>
               {report?.area_locked || isBranchAdmin ? (
                 <div
-                  className="flex h-10 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-3 text-sm font-bold text-slate-700"
+                  className="flex h-10 min-w-0 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-3 text-sm font-semibold text-slate-700"
                   data-testid="admin-report-area-locked"
                 >
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#078D67]" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#046C4E]" />
                   <span className="truncate">{report?.area_label || user?.branch}</span>
                 </div>
               ) : (
@@ -487,7 +486,7 @@ export default function AdminAutoReport() {
                   value={selectedArea}
                   onChange={(e) => setSelectedArea(e.target.value)}
                   data-testid="admin-report-area-select"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-[#17223B] focus:outline-none focus:ring-2 focus:ring-[#351080]/30"
+                  className="flex h-10 w-full min-w-0 truncate rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-[#17223B] focus:outline-none focus:ring-2 focus:ring-[#351080]/30"
                 >
                   {availableAreas.map((a) => (
                     <option key={a.key} value={a.key}>{a.label}</option>
@@ -496,14 +495,14 @@ export default function AdminAutoReport() {
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="ar-period" className="text-xs font-bold text-slate-600">Periode Hasil</Label>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="ar-period" className="text-xs font-semibold text-slate-700">Periode Hasil</Label>
               <select
                 id="ar-period"
                 value={periodMode}
                 onChange={(e) => setPeriodMode(e.target.value)}
                 data-testid="admin-report-period-select"
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-[#17223B] focus:outline-none focus:ring-2 focus:ring-[#351080]/30"
+                className="flex h-10 w-full min-w-0 truncate rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-[#17223B] focus:outline-none focus:ring-2 focus:ring-[#351080]/30"
               >
                 <option value="daily">Harian (Tanggal Ini)</option>
                 <option value="mtd">Akumulasi Bulan (MTD)</option>
@@ -521,38 +520,38 @@ export default function AdminAutoReport() {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" data-testid="admin-report-metrics-grid">
               <div className="rounded-xl border border-[#351080]/15 bg-[#351080]/[0.04] p-3.5">
-                <p className="text-[11px] font-semibold text-slate-600">Simulasi By Admin</p>
-                <p className="mt-1 text-2xl font-black text-[#351080] lp-num" data-testid="metric-sim-admin">
+                <p className="text-[11px] font-semibold text-slate-700">Simulasi By Admin</p>
+                <p className="mt-1 text-2xl font-bold text-[#351080] lp-num" data-testid="metric-sim-admin">
                   {report?.metrics?.simulasi_by_admin ?? 0}
                 </p>
               </div>
               <div className="rounded-xl border border-[#351080]/15 bg-[#351080]/[0.04] p-3.5">
-                <p className="text-[11px] font-semibold text-slate-600">Simulasi Mandiri (SM/Mkt)</p>
-                <p className="mt-1 text-2xl font-black text-[#351080] lp-num" data-testid="metric-sim-mandiri">
+                <p className="text-[11px] font-semibold text-slate-700">Simulasi Mandiri (SM/Mkt)</p>
+                <p className="mt-1 text-2xl font-bold text-[#351080] lp-num" data-testid="metric-sim-mandiri">
                   {report?.metrics?.simulasi_mandiri ?? 0}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                <p className="text-[11px] font-semibold text-slate-600">Pengajuan (Admin / Mandiri)</p>
-                <p className="mt-1 text-2xl font-black text-[#17223B] lp-num" data-testid="metric-app-split">
+                <p className="text-[11px] font-semibold text-slate-700">Pengajuan (Admin / Mandiri)</p>
+                <p className="mt-1 text-2xl font-bold text-[#17223B] lp-num" data-testid="metric-app-split">
                   {report?.metrics?.pengajuan_by_admin ?? 0} / {report?.metrics?.pengajuan_mandiri ?? 0}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                <p className="text-[11px] font-semibold text-slate-600">Reguler (All Produk)</p>
-                <p className="mt-1 text-2xl font-black text-[#17223B] lp-num" data-testid="metric-reguler">
+                <p className="text-[11px] font-semibold text-slate-700">Reguler (All Produk)</p>
+                <p className="mt-1 text-2xl font-bold text-[#17223B] lp-num" data-testid="metric-reguler">
                   {report?.metrics?.reguler_all_produk ?? 0}
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                <p className="text-[11px] font-semibold text-slate-600">Platinum (All Produk)</p>
-                <p className="mt-1 text-2xl font-black text-[#17223B] lp-num" data-testid="metric-platinum">
+                <p className="text-[11px] font-semibold text-slate-700">Platinum (All Produk)</p>
+                <p className="mt-1 text-2xl font-bold text-[#17223B] lp-num" data-testid="metric-platinum">
                   {report?.metrics?.platinum_all_produk ?? 0}
                 </p>
               </div>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
-                <p className="text-[11px] font-semibold text-emerald-800">Approved / Akad-Booking</p>
-                <p className="mt-1 text-2xl font-black text-[#078D67] lp-num" data-testid="metric-approved-booking">
+                <p className="text-[11px] font-semibold text-[#046C4E]">Approved / Akad-Booking</p>
+                <p className="mt-1 text-2xl font-bold text-[#046C4E] lp-num" data-testid="metric-approved-booking">
                   {report?.metrics?.total_approved ?? 0} / {report?.metrics?.total_akad_booking ?? 0}
                 </p>
               </div>
@@ -562,8 +561,8 @@ export default function AdminAutoReport() {
           {/* Editable Auto-Drafts */}
           <div className="space-y-4 pt-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
-                <Sparkles className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#046C4E]">
+                <ShieldCheck className="h-3.5 w-3.5" />
                 Auto-Draft Aman UU PDP (tanpa NIK/No. HP nasabah)
               </span>
               <button
@@ -612,9 +611,9 @@ export default function AdminAutoReport() {
           <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Link2 className="h-4 w-4 shrink-0 text-[#078D67]" />
+                <Link2 className="h-4 w-4 shrink-0 text-[#046C4E]" />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#17223B]">Link Grup WhatsApp Kantor (Opsi A)</p>
+                  <p className="text-xs font-bold text-[#17223B]">Link Grup WhatsApp Kantor</p>
                   <p className="truncate text-[11px] text-slate-600">
                     {validGroupUrl
                       ? "Terhubung — tombol 'Auto-Copy & Buka Grup WA' siap digunakan."
@@ -690,14 +689,14 @@ export default function AdminAutoReport() {
               onClick={handleSendWhatsAppShare}
               disabled={loading || !report || Boolean(saving)}
               data-testid="send-wa-share-btn"
-              className="w-full h-11 bg-[#078D67] hover:bg-[#067253] text-white font-bold shadow-md shadow-emerald-900/10"
+              className="w-full min-h-[44px] h-auto py-2.5 px-4 whitespace-normal text-center leading-snug bg-[#046C4E] hover:bg-[#03543F] text-white font-semibold"
             >
               {saving === "wa_share" ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" />
               ) : (
-                <Send className="mr-2 h-4 w-4" />
+                <Send className="mr-2 h-4 w-4 shrink-0" />
               )}
-              Kirim ke WhatsApp (Bawa Teks + Catat Lapor)
+              Kirim ke WhatsApp &amp; Catat Lapor
             </Button>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -706,14 +705,14 @@ export default function AdminAutoReport() {
                 onClick={handleCopyAndOpenGroup}
                 disabled={loading || !report || Boolean(saving)}
                 data-testid="open-wa-group-btn"
-                className="bg-[#351080] hover:bg-[#2a0c66] text-white font-semibold"
+                className="min-h-[40px] h-auto py-2 px-3 whitespace-normal text-center leading-snug bg-[#351080] hover:bg-[#2a0c66] text-white text-xs font-semibold"
               >
                 {saving === "wa_group" ? (
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 shrink-0 animate-spin" />
                 ) : (
-                  <ExternalLink className="mr-1.5 h-4 w-4" />
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5 shrink-0" />
                 )}
-                Auto-Copy &amp; Buka Grup WA
+                Salin &amp; Buka Grup WA
               </Button>
               <Button
                 type="button"
@@ -721,9 +720,9 @@ export default function AdminAutoReport() {
                 onClick={handleCopyOnly}
                 disabled={loading || !liveFormattedText}
                 data-testid="copy-wa-text-btn"
-                className="border-slate-300 text-slate-700 font-semibold"
+                className="min-h-[40px] h-auto py-2 px-3 whitespace-normal text-center leading-snug border-slate-300 text-slate-700 text-xs font-semibold"
               >
-                <Copy className="mr-1.5 h-4 w-4" />
+                <Copy className="mr-1.5 h-3.5 w-3.5 shrink-0" />
                 Salin Teks Saja
               </Button>
             </div>
@@ -768,7 +767,7 @@ export default function AdminAutoReport() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-slate-200 text-xs text-slate-700 font-semibold">
                   <th className="py-2.5 pr-3 font-bold">Tanggal</th>
                   <th className="py-2.5 pr-3 font-bold">Admin</th>
                   <th className="py-2.5 pr-3 font-bold">Area</th>

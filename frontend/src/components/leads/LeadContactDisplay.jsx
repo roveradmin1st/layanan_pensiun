@@ -53,21 +53,21 @@ export default function LeadContactCell({ lead, className = "" }) {
   const { mobile, telephone, hasAny } = extractDisplayContacts(lead);
 
   if (!hasAny) {
-    return <span className={`text-xs text-slate-400 ${className}`}>-</span>;
+    return <span className={`text-xs text-slate-600 ${className}`}>-</span>;
   }
 
   return (
     <div className={`space-y-0.5 ${className}`} data-testid={`lead-contacts-${lead?.id || "row"}`}>
       {mobile && (
         <p className="flex items-center gap-1.5 text-xs font-medium text-slate-800 lp-num" data-testid="lead-contact-mobile">
-          <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#078D67]" />
-          <span><span className="text-[10px] font-semibold uppercase text-slate-400 mr-1">HP</span>{mobile}</span>
+          <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#046C4E]" />
+          <span><span className="text-[11px] font-semibold text-slate-600 mr-1">HP</span>{mobile}</span>
         </p>
       )}
       {telephone && (
         <p className="flex items-center gap-1.5 text-xs font-medium text-slate-700 lp-num" data-testid="lead-contact-telephone">
           <Phone className="h-3.5 w-3.5 shrink-0 text-[#351080]" />
-          <span><span className="text-[10px] font-semibold uppercase text-slate-400 mr-1">Telp</span>{telephone}</span>
+          <span><span className="text-[11px] font-semibold text-slate-600 mr-1">Telp</span>{telephone}</span>
         </p>
       )}
     </div>

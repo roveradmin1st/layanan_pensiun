@@ -521,3 +521,23 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
 - **Suite Keamanan & RBAC HTTP (`backend/tests/security-and-api.test.mjs` pada salinan disposable):** **LULUS 100%** (5/5 tahap).
 - **Build Produksi:** `frontend/` (`2607` modul, `AdminAutoReport` lazy `23,69 kB` / gzip `6,92 kB`) dan `landing/` (`1584` modul) **LULUS 100%**.
 - **Status VPS Hostinger:** Belum dideploy dari mesin lokal; serah-terima teknis disiapkan untuk Tim AI Agent VPS Hostinger via `lp-release` setelah GitHub Actions `validate.yml` (`event: push`) lulus dan menerbitkan artifact `runtime-release-<SHA>`.
+
+---
+
+## 19. Refaktor UI/UX Anti-AI-Slop Portal Internal & Branding Login PT KEN + Peni (24 Desember 2026 — Branch `refactor/ui-anti-slop-portal-20261223`)
+
+**Basis Kode & Worktree Terisolasi:** Dibangun bersih di `.ops-private/worktree-ui-anti-slop-20261223` langsung di atas commit `a232d9190b014f126b91eda01908c9b624f6c318` (`origin/feat/admin-auto-report-20261223`). Perubahan **100% frontend (`frontend/src/` + `frontend/public/brand/`)**; tidak mengubah `backend/`, `landing/`, `ops/`, dependensi `npm`, maupun kontrak database SQLite `lp-production-20261109-v1`.
+
+### A. Lingkup Perubahan
+1. **Halaman Login (`frontend/src/pages/Login.jsx`) & Aset Resmi (`frontend/public/brand/`):**
+   - Mengisi panel kanan desktop `AuthShell` dengan latar batu hangat `#EFECE6`, **logo resmi PT KEN** (`logo-pt-ken.png`), *watermark* siluet halus (`logo-mark-silhouette.png`), dan potret **Peni** (`peni-salam.webp`), serta *co-brand* proporsional pada tampilan mobile (`390×844`) dengan `grid-cols-1 overflow-x-clip` dan `min-w-0` (bebas *horizontal overflow*).
+2. **Standarisasi Visual Anti-AI-Slop, Kontras WCAG AA, & Bebas Overflow (29 berkas `frontend/src/`):**
+   - Palet hangat `#F6F5F2`, aksen hijau `#046C4E`, CTA `#351080`, *header* solid tenang, penghapusan *eyebrow*/emoji/*gradient* berlebih, dan peningkatan kontras teks `>= 4.5:1` di seluruh 14 rute Portal Internal (`InstallGate`, `Login`, `ForgotPassword`, `ResetPassword`, `Dashboard`, `Leads`, `ImportLeads`, `Calculator`, `Simulations`, `Progress`, `Claims`, `AdminAutoReport`, `Users`, `AuditLog`, `Settings`).
+   - Perbaikan tata letak responsif `Settings.jsx` (konversi input nominal ke `CurrencyInput` & bebas *overflow*), `ImportLeads.jsx` (susunan kartu bertumpuk agar seluruh 8 kolom tabel riwayat utuh di `1440×900`), `AdminAutoReport.jsx` (tombol WA responsif), dan penggantian referensi ikon `<Sparkles />` di `AutoDistributeModal.jsx` dengan `<ArrowLeftRight />`.
+
+### B. Bukti Verifikasi Lokal Pra-Push (23–24 Desember 2026)
+- **Build Produksi:** `npm --prefix frontend run build` (`vite build`, `2607` modul) **LULUS** (`exit 0`).
+- **Audit Visual, Kontras, Overflow & ErrorBoundary (Playwright `1440×900` + `390×844`):** **32/32 pemeriksaan LULUS** (14 rute Admin + 2 rute Marketing × 2 viewport; `pageErrors: 0`, `failedErrorBoundary: 0`, `failedOverflow: 0`, `failedContrast: 0`, `failedImgs: 0`).
+- **E2E Browser Smoke (`node ops/browser-smoke.mjs`):** **BROWSER PASSED** (`exit 0`, data sintetis).
+- **Guard Statis Frontend & PWA (`wave3-p1-security-rbac-uupdp-20261124.test.mjs`) & Suite Regresi Backend Penuh (`npm --prefix backend test`):** **10/10** & **121/121 LULUS** (`0` gagal).
+- **Status VPS Hostinger:** Belum dideploy dari mesin lokal; serah-terima teknis disiapkan untuk AI Agent VPS Hostinger via `lp-release` setelah GitHub Actions `validate.yml` (`event: push`) lulus dan menerbitkan artifact `runtime-release-<SHA>`.

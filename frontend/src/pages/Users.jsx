@@ -108,7 +108,7 @@ function UserDialog({ open, onOpenChange, editing, onSaved, me, allUsers = [] })
                 <SelectContent className="max-h-72">
                   {KANWIL_BRANCHES.map((k) => (
                     <div key={k.code} className="py-1">
-                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50">
+                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase tracking-wider bg-slate-50">
                         {k.code} - {k.name}
                       </div>
                       {k.branches.map((b) => (
@@ -267,7 +267,7 @@ export default function UsersPage() {
                   </TableCell>
                   <TableCell className="text-slate-600">{u.email}</TableCell>
                   <TableCell>
-                    <span className="rounded-md bg-[#5720B8]/10 px-2 py-0.5 text-xs font-semibold text-[#5720B8]">
+                    <span className="rounded-md bg-[#351080]/10 px-2 py-0.5 text-xs font-semibold text-[#351080]">
                       {u.role_label}
                     </span>
                     {u.role === "marketing" && u.manager_name && (
@@ -284,14 +284,14 @@ export default function UsersPage() {
                   <TableCell>
                     <span>{u.branch || "-"}</span>
                     {u.domicile_city && (
-                      <span className="block text-[11px] text-[#078D67] font-medium">
+                      <span className="block text-[11px] text-[#046C4E] font-medium">
                         Domisili: {u.domicile_city}
                       </span>
                     )}
                   </TableCell>
                   <TableCell>
                     {u.bank_scope === "bsi_only" ? (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-[#078D67]" data-testid={`user-scope-${u.id}`}>
+                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-[#046C4E]" data-testid={`user-scope-${u.id}`}>
                         Khusus BSI
                       </span>
                     ) : (
@@ -303,9 +303,9 @@ export default function UsersPage() {
                   <TableCell className="lp-num">{u.lead_count}</TableCell>
                   <TableCell>
                     {u.active ? (
-                      <span className="text-xs font-semibold text-[#078D67]">Aktif</span>
+                      <span className="text-xs font-semibold text-[#046C4E]">Aktif</span>
                     ) : (
-                      <span className="text-xs font-semibold text-slate-400">Nonaktif</span>
+                      <span className="text-xs font-semibold text-slate-600">Nonaktif</span>
                     )}
                   </TableCell>
                   <TableCell>
@@ -336,7 +336,7 @@ export default function UsersPage() {
               title={u.name}
               subtitle={u.email}
               badge={
-                <span className="rounded-md bg-[#5720B8]/10 px-2 py-0.5 text-xs font-semibold text-[#5720B8]">
+                <span className="rounded-md bg-[#351080]/10 px-2 py-0.5 text-xs font-semibold text-[#351080]">
                   {u.role_label}
                 </span>
               }

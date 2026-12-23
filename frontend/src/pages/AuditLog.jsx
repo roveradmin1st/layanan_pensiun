@@ -24,7 +24,7 @@ export default function AuditLog() {
       <div className="lp-card">
         <FilterBar>
           <div className="relative min-w-0 flex-1 sm:min-w-[240px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
             <Input
               value={q}
               onChange={(e) => { setQ(e.target.value); setPage(1); }}
@@ -63,12 +63,12 @@ export default function AuditLog() {
                   <TableCell className="whitespace-nowrap text-xs text-slate-500">{fmtDateTime(a.created_at)}</TableCell>
                   <TableCell>
                     <p className="font-medium text-[#17223B]">{a.user_name}</p>
-                    <p className="text-[11px] text-slate-400">{ROLE_LABEL[a.role] || ""}</p>
+                    <p className="text-[11px] text-slate-600">{ROLE_LABEL[a.role] || ""}</p>
                   </TableCell>
                   <TableCell className="capitalize text-slate-700">{a.action.replaceAll("_", " ")}</TableCell>
                   <TableCell className="font-mono text-xs">{a.entity}</TableCell>
                   <TableCell className="max-w-[320px] truncate text-slate-600">{a.detail}</TableCell>
-                  <TableCell className="text-xs text-slate-400">{a.ip}</TableCell>
+                  <TableCell className="text-xs text-slate-600">{a.ip}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -94,7 +94,7 @@ export default function AuditLog() {
               ]}
             >
               <p className="mt-2 text-xs text-slate-600 break-words">{a.detail}</p>
-              <p className="mt-1 text-[11px] text-slate-400">IP: {a.ip}</p>
+              <p className="mt-1 text-[11px] text-slate-600">IP: {a.ip}</p>
             </ListCard>
           ))}
         </MobileList>

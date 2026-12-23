@@ -50,7 +50,7 @@ export const PendingBadge = ({ app }) => {
   if (!p && app.stage === "booking_live") {
     if (app.claim?.status === "PAID") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#078D67] px-2.5 py-0.5 text-xs font-bold text-white shadow-sm" data-testid="badge-booking-paid">
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#046C4E] px-2.5 py-0.5 text-xs font-bold text-white shadow-sm" data-testid="badge-booking-paid">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-200" />
           BOOKING • PAID
         </span>
@@ -63,9 +63,9 @@ export const PendingBadge = ({ app }) => {
         </span>
       );
     }
-    return <span className="rounded-md bg-[#078D67] px-2 py-0.5 text-xs font-semibold text-white">BOOKING/LIVE</span>;
+    return <span className="rounded-md bg-[#046C4E] px-2 py-0.5 text-xs font-semibold text-white">BOOKING/LIVE</span>;
   }
-  if (!p) return <span className="rounded-md bg-[#078D67]/10 px-2 py-0.5 text-xs font-semibold text-[#078D67]">Diproses bank</span>;
+  if (!p) return <span className="rounded-md bg-[#046C4E]/10 px-2 py-0.5 text-xs font-semibold text-[#046C4E]">Diproses bank</span>;
   const cls = p.type === "revisi" ? "bg-[#F28A19]/12 text-[#B5620A]" : p.type === "validate" ? "bg-red-50 text-red-700" : "bg-[#5720B8]/10 text-[#5720B8]";
   return <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${cls}`}>{p.type.replace("_", " ").toUpperCase()} • {PARTY[p.party]}</span>;
 };
@@ -97,7 +97,7 @@ export const StageTracker = ({ app }) => {
                   ? app.rejected
                     ? "border-red-300 bg-red-50 text-red-700"
                     : "border-[#5720B8] bg-[#5720B8]/10 text-[#351080] shadow-sm"
-                  : "border-slate-200 bg-slate-50/60 text-slate-400"
+                  : "border-slate-200 bg-slate-50/60 text-slate-600"
               }`}
               data-testid={`stage-${s.key}`}
             >
@@ -111,12 +111,12 @@ export const StageTracker = ({ app }) => {
                     <p className="truncate font-medium text-slate-700" title={app.stage_data[s.key].by_name}>
                       {app.stage_data[s.key].by_name}
                     </p>
-                    <p className="text-slate-400 mt-0.5">
+                    <p className="text-slate-600 mt-0.5">
                       {fmtDate(app.stage_data[s.key].date || app.stage_data[s.key].at)}
                     </p>
                   </>
                 ) : (
-                  <p className="text-slate-400 font-normal">Belum diproses</p>
+                  <p className="text-slate-600 font-normal">Belum diproses</p>
                 )}
               </div>
             </li>
@@ -193,7 +193,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
       <input ref={ref} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => upload(e.target.files[0])} data-testid="app-doc-file-input" />
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-500" data-testid="doc-progress">
-          Kelengkapan Berkas: <b className="font-semibold text-slate-800">{uploadedDocs}/{totalDocs}</b> Diunggah • <b className="font-semibold text-[#078D67]">{acceptedDocs}/{totalDocs}</b> Diterima
+          Kelengkapan Berkas: <b className="font-semibold text-slate-800">{uploadedDocs}/{totalDocs}</b> Diunggah • <b className="font-semibold text-[#046C4E]">{acceptedDocs}/{totalDocs}</b> Diterima
           {rejectedDocs > 0 && <span className="ml-2 font-semibold text-red-600">• {rejectedDocs} Perlu Revisi</span>}
         </p>
         {admin && uploadedDocs > 0 && (
@@ -216,7 +216,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
           <li key={d.key} className="flex flex-col gap-2 p-3 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid={`doc-row-${d.key}`}>
             <div className="min-w-0 flex-1 pr-2">
               <p className="font-semibold text-[#17223B]">
-                {d.label} <span className="text-[11px] font-normal text-slate-400">• {d.group}</span>
+                {d.label} <span className="text-[11px] font-normal text-slate-600">• {d.group}</span>
               </p>
               {d.filename ? (
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
@@ -228,7 +228,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
                     <FileText className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{d.filename}</span>
                   </button>
-                  <span className="text-slate-400">•</span>
+                  <span className="text-slate-600">•</span>
                   <span className="whitespace-nowrap">{fmtDateTime(d.uploaded_at)}</span>
                   {d.versions > 1 && (
                     <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-medium text-slate-600">
@@ -237,14 +237,14 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
                   )}
                 </div>
               ) : (
-                <p className="mt-0.5 text-xs text-slate-400">Belum diunggah</p>
+                <p className="mt-0.5 text-xs text-slate-600">Belum diunggah</p>
               )}
               {d.status === "ditolak" && <p className="mt-1 text-xs font-semibold text-red-600">Revisi: {d.note}</p>}
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
                 d.status === "diterima"
-                  ? "bg-[#078D67]/10 text-[#078D67]"
+                  ? "bg-[#046C4E]/10 text-[#046C4E]"
                   : d.status === "ditolak"
                   ? "bg-red-50 text-red-700"
                   : d.status
@@ -261,7 +261,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
               {admin && d.filename && !app.rejected && app.stage !== "booking_live" && (
                 <>
                   {d.status !== "diterima" && (
-                    <Button size="sm" variant="ghost" className="h-8 text-[#078D67] hover:bg-emerald-50 px-2 font-medium" onClick={() => review(d.key, "diterima")} title="Buka berkas terbaru untuk diperiksa, lalu pilih Terima" data-testid={`accept-${d.key}`}>
+                    <Button size="sm" variant="ghost" className="h-8 text-[#046C4E] hover:bg-emerald-50 px-2 font-medium" onClick={() => review(d.key, "diterima")} title="Buka berkas terbaru untuk diperiksa, lalu pilih Terima" data-testid={`accept-${d.key}`}>
                       Terima
                     </Button>
                   )}
@@ -334,7 +334,7 @@ function ActionPanel({ app, user, onChanged }) {
     acts.push(["request_revision", directSm ? "Kembalikan ke Sales Manager (Revisi)" : "Kembalikan ke Marketing (Revisi)", "bg-[#F28A19]"]);
   }
   if (isOpsOrAdmin && pre && !isDraftApp && p.party === "admin_ops" && p.type === "pemeriksaan") {
-    acts.push(["forward", `Teruskan ke ${app.bank_name}`, "bg-[#078D67]", `Teruskan pengajuan ke ${app.bank_name}?`]);
+    acts.push(["forward", `Teruskan ke ${app.bank_name}`, "bg-[#046C4E]", `Teruskan pengajuan ke ${app.bank_name}?`]);
   }
   if (role === "super_admin" && !["validate", "pemeriksaan_validate"].includes(p.type) && app.stage !== "booking_live") {
     acts.push(["validate", "Validate (kembalikan ke Admin Ops)", "bg-red-600"]);
@@ -343,7 +343,7 @@ function ActionPanel({ app, user, onChanged }) {
     acts.push(["resolve_validate", "Tandai Validate Sudah Diperbaiki", "bg-[#351080]"]);
   }
   if (role === "super_admin" && p.type === "pemeriksaan_validate") {
-    acts.push(["accept_validate", "Terima Perbaikan Validate", "bg-[#078D67]"]);
+    acts.push(["accept_validate", "Terima Perbaikan Validate", "bg-[#046C4E]"]);
   }
   const nextIdx = app.stage_index + 1;
   if (isOpsOrAdmin && app.stage_index >= 2 && nextIdx < app.stages.length && !app.pending) {
@@ -892,19 +892,19 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
               {/* Stat & Info Cards */}
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Plafond Pengajuan</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">Plafond Pengajuan</p>
                   <p className="mt-0.5 text-sm font-bold text-[#17223B] lp-num">{rp(app.plafond)}</p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Tenor Kredit</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">Tenor Kredit</p>
                   <p className="mt-0.5 text-sm font-bold text-[#17223B]">{app.tenor} Bulan</p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Mitra Pembiayaan</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">Mitra Pembiayaan</p>
                   <p className="mt-0.5 truncate text-xs font-bold text-slate-800" title={app.bank_name}>{app.bank_name}</p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">
                     {directSm ? "Pemilik Data / Cabang" : "Marketing / Cabang"}
                   </p>
                   <p
@@ -925,7 +925,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
                     Milik Sales Manager{app.sales_manager_name ? `: ${app.sales_manager_name}` : ""}
                   </span>
                 ) : user?.role === "sales_manager" ? (
-                  <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-[#078D67]" data-testid="badge-sm-team-backup">
+                  <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-[#046C4E]" data-testid="badge-sm-team-backup">
                     Milik Tim Marketing: {app.marketing_name} (SM Dapat Bantu Upload)
                   </span>
                 ) : null}
@@ -1016,7 +1016,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
                       <b className="capitalize font-semibold">{h.action.replaceAll("_", " ")}</b>
                       {h.note && ` — ${h.note}`}
                     </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-slate-600 mt-0.5">
                       {h.user_name} ({PARTY[h.role] || h.role}) • {fmtDateTime(h.at)}
                     </p>
                   </li>
@@ -1083,8 +1083,8 @@ export default function Progress() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {user.bank_scope === "bsi_only" ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#078D67]" data-testid="scope-badge-bsi">
-                <span className="h-2 w-2 rounded-full bg-[#078D67] animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#046C4E]" data-testid="scope-badge-bsi">
+                <span className="h-2 w-2 rounded-full bg-[#046C4E]" />
                 Otoritas: Khusus Bank Syariah Indonesia (BSI)
               </span>
             ) : user.role === "admin_branch" ? (
@@ -1107,7 +1107,7 @@ export default function Progress() {
       <div className="lp-card overflow-hidden">
         <FilterBar>
           <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
             <Input
               value={f.q}
               onChange={(e) => set("q", e.target.value)}
@@ -1127,7 +1127,7 @@ export default function Progress() {
           )}
           <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:flex sm:w-auto">
             <Input type="date" className="h-10 min-w-0 w-full px-2 text-xs sm:w-auto sm:px-3 sm:text-sm" value={f.date_from} onChange={(e) => set("date_from", e.target.value)} aria-label="Dari tanggal" data-testid="progress-date-from" />
-            <span className="text-xs text-slate-400">s/d</span>
+            <span className="text-xs text-slate-600">s/d</span>
             <Input type="date" className="h-10 min-w-0 w-full px-2 text-xs sm:w-auto sm:px-3 sm:text-sm" value={f.date_to} onChange={(e) => set("date_to", e.target.value)} aria-label="Sampai tanggal" data-testid="progress-date-to" />
           </div>
         </FilterBar>
@@ -1174,7 +1174,7 @@ export default function Progress() {
                         </span>
                         <div className="mt-1 h-1.5 w-24 rounded-full bg-slate-100 overflow-hidden">
                           <div
-                            className={`h-full rounded-full ${a.stage === "booking_live" ? "bg-[#078D67]" : "bg-[#5720B8]"}`}
+                            className={`h-full rounded-full ${a.stage === "booking_live" ? "bg-[#046C4E]" : "bg-[#5720B8]"}`}
                             style={{ width: `${Math.min(100, ((a.stage_index + 1) / 7) * 100)}%` }}
                           />
                         </div>
@@ -1266,7 +1266,7 @@ export default function Progress() {
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${a.rejected ? "bg-red-500" : a.stage === "booking_live" ? "bg-[#078D67]" : "bg-[#5720B8]"}`}
+                    className={`h-full rounded-full ${a.rejected ? "bg-red-500" : a.stage === "booking_live" ? "bg-[#046C4E]" : "bg-[#5720B8]"}`}
                     style={{ width: `${Math.min(100, ((a.stage_index + 1) / 7) * 100)}%` }}
                   />
                 </div>
