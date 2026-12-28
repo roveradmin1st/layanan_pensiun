@@ -7252,14 +7252,41 @@ app.post("/api/backup/restore", requireAuth, requireRoles("super_admin"), (req, 
 });
 
 // Serve built React public landing page when accessed via X-LP-Surface: public-landing
+const PUBLIC_VALID_ROUTES = new Set([
+  "/",
+  "/simulasi-kredit-pensiunan",
+  "/kredit-prapensiun",
+  "/take-over-kredit-pensiun",
+  "/tentang-kami",
+  "/cabang",
+  "/cabang/sumatera-bagian-utara",
+  "/cabang/sumatera-tengah-selatan",
+  "/cabang/jabodetabek-banten",
+  "/cabang/jawa-barat",
+  "/cabang/jawa-tengah-diy",
+  "/cabang/jatim-bali-nusra",
+  "/cabang/kalimantan-sulawesi-indonesia-timur",
+  "/panduan",
+  "/panduan/beda-pensiun-prapensiun-takeover",
+  "/panduan/plafon-vs-terima-bersih",
+  "/panduan/batas-aman-cicilan",
+  "/panduan/asuransi-jiwa-kredit",
+  "/panduan/ceklis-berkas-resmi",
+  "/panduan/ciri-resmi-vs-penipuan"
+]);
+
 const landingStaticMiddleware = express.static(LANDING_DIST, {
+  redirect: false,
+  index: false,
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith("index.html")) {
-      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    if (filePath.endsWith(".html")) {
+      res.setHeader("Cache-Control", "no-cache");
     } else if (filePath.includes(`${path.sep}assets${path.sep}`) || filePath.includes("/assets/")) {
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     } else if (filePath.includes(`${path.sep}brand${path.sep}`) || filePath.includes("/brand/")) {
       res.setHeader("Cache-Control", "public, max-age=86400");
+    } else if (filePath.endsWith("sitemap.xml")) {
+      res.setHeader("Cache-Control", "public, max-age=3600");
     }
   }
 });
@@ -7270,14 +7297,51 @@ app.use((req, res, next) => {
   if (!fs.existsSync(LANDING_DIST)) {
     return res.status(404).send("Landing page build belum tersedia.");
   }
+
+  // Normalisasi trailing slash selain root "/" dengan 301 sambil mempertahankan query (?ref=&utm_=)
+  if (req.path.length > 1 && req.path.endsWith("/")) {
+    const cleanPath = req.path.replace(/\/+$/, "");
+    if (PUBLIC_VALID_ROUTES.has(cleanPath)) {
+      const qsIndex = req.originalUrl.indexOf("?");
+      const qs = qsIndex >= 0 ? req.originalUrl.slice(qsIndex) : "";
+      return res.redirect(301, `${cleanPath}${qs}`);
+    }
+  }
+
+  const servePublicRouteOr404 = () => {
+    // req.path otomatis mengabaikan ?utm_source=...&ref=..., sehingga tracking marketing 100% aman
+    if (PUBLIC_VALID_ROUTES.has(req.path)) {
+      const routeHtml =
+        req.path === "/"
+          ? path.join(LANDING_DIST, "index.html")
+          : path.join(LANDING_DIST, ...req.path.slice(1).split("/"), "index.html");
+      const targetHtml = fs.existsSync(routeHtml) ? routeHtml : path.join(LANDING_DIST, "index.html");
+      if (!fs.existsSync(targetHtml)) {
+        return res.status(404).send("Landing page index belum tersedia.");
+      }
+      res.setHeader("Cache-Control", "no-cache");
+      return res.status(200).sendFile(targetHtml);
+    }
+
+    // Strict HTTP 404 untuk URL acak tak dikenal -> menghilangkan Soft-404 di Google Search Console
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    const notFoundHtml = path.join(LANDING_DIST, "404.html");
+    if (fs.existsSync(notFoundHtml)) {
+      return res.status(404).sendFile(notFoundHtml);
+    }
+    return res.status(404).type("text/plain; charset=utf-8").send("404 - Halaman tidak ditemukan.");
+  };
+
+  // Jangan sajikan /404.html atau */index.html langsung dengan HTTP 200 melalui express.static
+  const lowerReqPath = req.path.toLowerCase();
+  if (lowerReqPath === "/404.html" || lowerReqPath.endsWith("/index.html")) {
+    return servePublicRouteOr404();
+  }
+
   return landingStaticMiddleware(req, res, (err) => {
     if (err) return next(err);
-    const indexPath = path.join(LANDING_DIST, "index.html");
-    if (!fs.existsSync(indexPath)) {
-      return res.status(404).send("Landing page index belum tersedia.");
-    }
-    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    return res.sendFile(indexPath);
+    return servePublicRouteOr404();
   });
 });
 

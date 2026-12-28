@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, ExternalLink, MapPin } from "lucide-react";
 import { SITE_CONTENT } from "../config/site-content.js";
+import { ROUTE_BY_PATH } from "../config/seo-routes.js";
 import IndonesiaBranchMap from "./IndonesiaBranchMap.jsx";
+import { SeoComparisonTable } from "./SeoRouteView.jsx";
 
 /**
  * HALAMAN KORPORAT EDITORIAL PENUH (Full-Page Institutional View — Anti-AI-Slop)
@@ -39,7 +41,7 @@ function normalizeSectionId(raw) {
 
 function formatPendingField(rawValue, fallbackLabel) {
   const str = String(rawValue || "").trim();
-  if (!str || str.includes("[KONFIRMASI PEMILIK")) {
+  if (!str) {
     return fallbackLabel;
   }
   return str;
@@ -50,8 +52,10 @@ export default function CorporateView({
   initialArticleId = null,
   onBackToCompanion,
   onSelectCityForConsult,
-  onStartSimulation
+  onStartSimulation,
+  onNavigate
 }) {
+  const aboutRoute = ROUTE_BY_PATH.get("/tentang-kami");
   const [activeSection, setActiveSection] = useState(() => normalizeSectionId(initialSection));
   const [activeKanwilCode, setActiveKanwilCode] = useState(
     () => SITE_CONTENT.kanwilList[0]?.code || "WIL-1"
@@ -89,9 +93,15 @@ export default function CorporateView({
 
   const scrollToSection = (sectionId) => {
     const target = normalizeSectionId(sectionId);
+    if (target === "edukasi" && onNavigate) {
+      onNavigate("/panduan");
+      return;
+    }
     setActiveSection(target);
     try {
-      window.history.replaceState(window.history.state, "", `#${target}`);
+      const qs = window.location.search || "";
+      const nextUrl = target === "profil" ? `/tentang-kami${qs}` : `/tentang-kami${qs}#${target}`;
+      window.history.replaceState(window.history.state, "", nextUrl);
     } catch {
       // noop
     }
@@ -265,10 +275,10 @@ export default function CorporateView({
               >
                 <span className="text-[#351080]">LAYANAN PENSIUNAN</span>{" "}
                 <span className="font-semibold text-[#17223B]/80">
-                  is flagship business from
+                  — Unit Utama
                 </span>{" "}
                 <span className="mt-1 block text-[#17223B]">
-                  PT KOLABORASI EKOSISTEM NUSANTARA
+                  PT KOLABORASI EKOSISTEM NUSANTARA (KEN)
                 </span>
               </h1>
 
@@ -278,6 +288,15 @@ export default function CorporateView({
                 {SITE_CONTENT.companyProfile.parentTagline} —{" "}
                 {SITE_CONTENT.companyProfile.parentTaglineMeaning}
               </p>
+
+              {aboutRoute && (
+                <div
+                  data-testid="answer-first-block"
+                  className="mt-6 rounded-2xl border-l-4 border-[#351080] bg-white p-4 text-[14.5px] leading-[1.7] text-[#17223B]/85 lp-ring"
+                >
+                  <p>{aboutRoute.answerFirst}</p>
+                </div>
+              )}
             </div>
 
             {/* Kanan: Maskot Resmi "Peni" Menyatu dengan Halaman (Tanpa Kotak Gelap AI Slop) */}
@@ -489,6 +508,10 @@ export default function CorporateView({
               ))}
             </div>
           </div>
+
+          {aboutRoute?.comparisonTable && (
+            <SeoComparisonTable table={aboutRoute.comparisonTable} />
+          )}
         </div>
       </section>
 
@@ -1475,7 +1498,7 @@ export default function CorporateView({
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#17223B]/10 pt-5 text-[12.5px] text-[#475569]">
             <span>
-              © {new Date().getFullYear()} Layanan Pensiunan —{" "}
+              © 2026 Layanan Pensiunan —{" "}
               {SITE_CONTENT.companyProfile.parentCompany}. Kepatuhan Perlindungan Data Pribadi (UU
               PDP).
             </span>

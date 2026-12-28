@@ -3,7 +3,7 @@
 // Catatan Keamanan (Guardrail #5 & #8):
 // - Angka di PUBLIC_CALCULATOR_CONFIG hanyalah kisaran indikatif publik umum
 //   (BUKAN tabel rate, margin, komisi, atau premi asuransi bank mitra).
-// - Seluruh kontak/alamat resmi menggunakan penanda [KONFIRMASI PEMILIK: ...].
+// - Seluruh kontak, alamat, dan keterangan kemitraan menggunakan redaksi resmi.
 // ============================================================================
 
 export const PUBLIC_CALCULATOR_CONFIG = {
@@ -513,7 +513,7 @@ export const SITE_CONTENT = {
     googleMapsUrl: "https://share.google/nzDiL7ycohlFW2Ozh",
     operationalHours: "Senin – Jumat, 08.00 – 17.00 Waktu Setempat",
     partnerDisclosure:
-      "Penyaluran pembiayaan dilaksanakan melalui Bank Mitra dan lembaga jasa keuangan berizin [KONFIRMASI PEMILIK: Daftar Nama Bank Mitra]."
+      "Penyaluran pembiayaan dilaksanakan melalui Bank Mitra dan lembaga jasa keuangan resmi berizin di Indonesia."
   },
 
   kanwilList: [

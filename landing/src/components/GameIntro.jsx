@@ -17,8 +17,8 @@ import {
   PUBLIC_CALCULATOR_CONFIG,
   SITE_CONTENT
 } from "../config/site-content.js";
-
-const CorporateView = React.lazy(() => import("./CorporateView.jsx"));
+import { BRANCH_COVERAGE_DETAILS } from "../config/seo-routes.js";
+import CorporateView from "./CorporateView.jsx";
 
 /**
  * PENDAMPING INTERAKTIF KHUSUS LANSIA (TENANG, PROPORSIONAL, & BEBAS CELAH)
@@ -42,170 +42,6 @@ const KANWIL_SHORT_LABELS = {
   "WIL-7": "Kalimantan & Sulawesi"
 };
 
-const BRANCH_COVERAGE_DETAILS = {
-  MEDAN: {
-    label: "Cabang Medan",
-    coverage: "Kota Medan, Binjai, Deli Serdang, Karo & sekitarnya",
-    keywords: ["medan", "binjai", "deli serdang", "karo"]
-  },
-  PEMATANGSIANTAR: {
-    label: "Cabang Pematangsiantar",
-    coverage:
-      "Pematangsiantar, Simalungun, Tebing Tinggi, Toba, Asahan, Batu Bara, Humbahas & Tapanuli",
-    keywords: [
-      "pematangsiantar",
-      "siantar",
-      "simalungun",
-      "tebing tinggi",
-      "toba",
-      "asahan",
-      "batu bara",
-      "humbahas",
-      "tapanuli"
-    ]
-  },
-  NIAS: {
-    label: "Cabang Nias",
-    coverage: "Gunungsitoli, Nias Selatan, Nias Utara & Nias Barat",
-    keywords: ["nias", "gunungsitoli", "gunung sitoli"]
-  },
-  "BANDA ACEH": {
-    label: "Cabang Banda Aceh",
-    coverage: "Banda Aceh, Aceh Besar, Lhokseumawe & Aceh Barat",
-    keywords: ["banda aceh", "aceh", "lhokseumawe"]
-  },
-  PEKANBARU: {
-    label: "Cabang Pekanbaru",
-    coverage: "Pekanbaru, Dumai, Kampar, Rokan & wilayah Riau",
-    keywords: ["pekanbaru", "riau", "dumai", "kampar", "rokan"]
-  },
-  PADANG: {
-    label: "Cabang Padang",
-    coverage: "Padang, Bukittinggi, Agam, Solok & Sumatera Barat",
-    keywords: ["padang", "sumbar", "bukittinggi", "agam", "solok"]
-  },
-  PALEMBANG: {
-    label: "Cabang Palembang",
-    coverage: "Palembang, Ogan Ilir, Banyuasin, Prabumulih & Sumatera Selatan",
-    keywords: ["palembang", "sumsel", "ogan ilir", "banyuasin", "prabumulih"]
-  },
-  "BANDAR LAMPUNG": {
-    label: "Cabang Bandar Lampung",
-    coverage: "Bandar Lampung, Metro, Lampung Selatan & wilayah Lampung",
-    keywords: ["bandar lampung", "lampung", "metro"]
-  },
-  "PUSAT JAKARTA": {
-    label: "Kantor Pusat Jakarta",
-    coverage: "DKI Jakarta (Jakarta Pusat, Selatan, Timur, Barat & Utara)",
-    keywords: ["jakarta", "pusat jakarta", "dki"]
-  },
-  BOGOR: {
-    label: "Cabang Bogor & Depok",
-    coverage: "Kota Bogor, Kab. Bogor & Kota Depok",
-    keywords: ["bogor", "depok"]
-  },
-  TANGERANG: {
-    label: "Cabang Tangerang",
-    coverage: "Kota Tangerang, Tangerang Selatan (Tangsel) & Kab. Tangerang",
-    keywords: ["tangerang", "tangsel"]
-  },
-  BEKASI: {
-    label: "Cabang Bekasi",
-    coverage: "Kota Bekasi, Kab. Bekasi & sekitarnya",
-    keywords: ["bekasi", "cikarang"]
-  },
-  SERANG: {
-    label: "Cabang Serang",
-    coverage: "Kota Serang, Cilegon, Pandeglang & Lebak (Banten)",
-    keywords: ["serang", "banten", "cilegon", "pandeglang", "lebak"]
-  },
-  BANDUNG: {
-    label: "Cabang Bandung",
-    coverage: "Kota Bandung, Kab. Bandung, Bandung Barat & Cimahi",
-    keywords: ["bandung", "cimahi"]
-  },
-  CIREBON: {
-    label: "Cabang Cirebon",
-    coverage: "Kota/Kab. Cirebon, Indramayu, Majalengka & Kuningan",
-    keywords: ["cirebon", "indramayu", "majalengka", "kuningan"]
-  },
-  TASIKMALAYA: {
-    label: "Cabang Tasikmalaya",
-    coverage: "Tasikmalaya, Garut, Ciamis, Banjar & Pangandaran",
-    keywords: ["tasikmalaya", "tasik", "garut", "ciamis", "banjar", "pangandaran"]
-  },
-  SUKABUMI: {
-    label: "Cabang Sukabumi",
-    coverage: "Kota/Kab. Sukabumi & Cianjur",
-    keywords: ["sukabumi", "cianjur"]
-  },
-  SEMARANG: {
-    label: "Cabang Semarang",
-    coverage: "Kota Semarang, Kendal, Demak & Salatiga",
-    keywords: ["semarang", "kendal", "demak", "salatiga"]
-  },
-  SOLO: {
-    label: "Cabang Solo (Surakarta)",
-    coverage: "Surakarta (Solo), Sukoharjo, Klaten, Boyolali, Karanganyar & Sragen",
-    keywords: ["solo", "surakarta", "sukoharjo", "klaten", "boyolali", "karanganyar", "sragen"]
-  },
-  YOGYAKARTA: {
-    label: "Cabang Yogyakarta",
-    coverage: "Kota Yogyakarta, Sleman, Bantul, Kulon Progo & Gunungkidul",
-    keywords: ["yogyakarta", "jogja", "sleman", "bantul", "kulon progo", "gunungkidul"]
-  },
-  PURWOKERTO: {
-    label: "Cabang Purwokerto",
-    coverage: "Purwokerto (Banyumas), Cilacap, Purbalingga & Banjarnegara",
-    keywords: ["purwokerto", "banyumas", "cilacap", "purbalingga", "banjarnegara"]
-  },
-  SURABAYA: {
-    label: "Cabang Surabaya",
-    coverage: "Kota Surabaya, Sidoarjo, Gresik & Mojokerto",
-    keywords: ["surabaya", "sidoarjo", "gresik", "mojokerto"]
-  },
-  MALANG: {
-    label: "Cabang Malang",
-    coverage: "Kota/Kab. Malang, Kota Batu, Pasuruan & Probolinggo",
-    keywords: ["malang", "batu", "pasuruan", "probolinggo"]
-  },
-  JEMBER: {
-    label: "Cabang Jember",
-    coverage: "Jember, Banyuwangi, Lumajang & Situbondo",
-    keywords: ["jember", "banyuwangi", "lumajang", "situbondo"]
-  },
-  DENPASAR: {
-    label: "Cabang Denpasar",
-    coverage: "Denpasar, Badung, Gianyar, Tabanan, Buleleng & seluruh Bali",
-    keywords: ["denpasar", "bali", "badung", "gianyar", "tabanan", "buleleng"]
-  },
-  MATARAM: {
-    label: "Cabang Mataram",
-    coverage: "Mataram, Lombok, Sumbawa, Bima & Kupang (NTB & NTT)",
-    keywords: ["mataram", "lombok", "ntb", "ntt", "sumbawa", "bima", "kupang"]
-  },
-  BALIKPAPAN: {
-    label: "Cabang Balikpapan",
-    coverage: "Balikpapan, Samarinda, Kutai Kartanegara & Kalimantan Timur",
-    keywords: ["balikpapan", "samarinda", "kutai", "kaltim"]
-  },
-  BANJARMASIN: {
-    label: "Cabang Banjarmasin",
-    coverage: "Banjarmasin, Banjarbaru, Barito & Kalimantan Selatan",
-    keywords: ["banjarmasin", "banjarbaru", "barito", "kalsel"]
-  },
-  MAKASSAR: {
-    label: "Cabang Makassar",
-    coverage: "Makassar, Gowa, Maros, Parepare, Bone & Sulawesi Selatan",
-    keywords: ["makassar", "ujung pandang", "gowa", "maros", "parepare", "bone", "sulsel"]
-  },
-  MANADO: {
-    label: "Cabang Manado",
-    coverage: "Manado, Minahasa, Tomohon, Bitung, Ambon & Jayapura",
-    keywords: ["manado", "minahasa", "tomohon", "bitung", "ambon", "jayapura", "sulut"]
-  }
-};
-
 function splitPages(pages) {
   const total = pages.reduce((sum, p) => sum + p.length, 0);
   let acc = 0;
@@ -214,19 +50,6 @@ function splitPages(pages) {
     acc += text.length;
     return { text, start, end: acc / total };
   });
-}
-
-function parseHashCorporateSection() {
-  if (typeof window === "undefined") return null;
-  const h = String(window.location.hash || "")
-    .replace(/^#\/?/, "")
-    .toLowerCase()
-    .trim();
-  if (h === "profil" || h === "corp-profil") return "profil";
-  if (h === "edukasi" || h === "panduan" || h === "corp-edukasi") return "edukasi";
-  if (h === "karir" || h === "karier" || h === "corp-karir") return "karir";
-  if (h === "mitra" || h === "investor" || h === "corp-mitra") return "mitra";
-  return null;
 }
 
 export default function GameIntro({
@@ -290,21 +113,16 @@ export default function GameIntro({
   onLeadSubmit,
   referralAdvisor,
   turnstileSiteKey,
-  turnstileContainerRef
+  turnstileContainerRef,
+  onNavigate,
+  initialPhaseOverride = null,
+  onClearCompanionOverride
 }) {
-  const initialCorpFromHash = useMemo(() => parseHashCorporateSection(), []);
-  const prefersReducedMotion = useMemo(
-    () =>
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    []
-  );
-  const [gateStage, setGateStage] = useState(() =>
-    initialCorpFromHash || prefersReducedMotion ? "done" : "closed"
-  );
-  const [phase, setPhase] = useState(() => (initialCorpFromHash ? "choices" : "dialog"));
-  const [corporateSection, setCorporateSection] = useState(() => initialCorpFromHash);
+  // Anti-hydration-mismatch: inisialisasi deterministik identik antara SSR dan render awal browser
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [gateStage, setGateStage] = useState("done");
+  const [phase, setPhase] = useState(() => initialPhaseOverride || "choices");
+  const [corporateSection, setCorporateSection] = useState(null);
   const [corporateArticleId, setCorporateArticleId] = useState(null);
   const [profileWarning, setProfileWarning] = useState("");
   const [activeKanwilCode, setActiveKanwilCode] = useState("WIL-1");
@@ -312,8 +130,22 @@ export default function GameIntro({
   const [selectedBranchCity, setSelectedBranchCity] = useState(null);
   const [soundOn, setSoundOn] = useState(false);
   const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
-  const [progress, setProgress] = useState(() => (initialCorpFromHash ? 1 : 0));
+  const [progress, setProgress] = useState(1);
   const [showPdpModal, setShowPdpModal] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      setPrefersReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initialPhaseOverride) {
+      setCorporateSection(null);
+      setPhase(initialPhaseOverride);
+      setProgress(1);
+    }
+  }, [initialPhaseOverride]);
 
   useEffect(() => {
     if (!showPdpModal) return undefined;
@@ -331,14 +163,13 @@ export default function GameIntro({
   const timersRef = useRef([]);
   const soundOnRef = useRef(soundOn);
   const phaseRef = useRef(phase);
-  const gateOpenedRef = useRef(initialCorpFromHash || prefersReducedMotion);
+  const gateOpenedRef = useRef(true);
   const historyReadyRef = useRef(false);
 
   const pushHistoryView = useCallback(
     (nextPhase, nextCorp = null, nextBranch = null, nextArticleId = null) => {
       try {
-        const hash = nextCorp ? `#${nextCorp}` : "";
-        const targetUrl = `${window.location.pathname}${window.location.search}${hash}`;
+        const targetUrl = `${window.location.pathname}${window.location.search}`;
         window.history.pushState(
           {
             lpPhase: nextPhase,
@@ -356,21 +187,20 @@ export default function GameIntro({
     []
   );
 
-  // Sinkronisasi Tombol Back HP (Android/iOS) & Deep-Link Hash via Browser History API
+  // Sinkronisasi Tombol Back HP (Android/iOS) untuk langkah interaktif kalkulator
   useEffect(() => {
     if (!historyReadyRef.current) {
       historyReadyRef.current = true;
       try {
-        const initHash = initialCorpFromHash ? `#${initialCorpFromHash}` : "";
         window.history.replaceState(
           {
-            lpPhase: initialCorpFromHash ? "choices" : "dialog",
-            lpCorp: initialCorpFromHash,
+            lpPhase: initialPhaseOverride || "choices",
+            lpCorp: null,
             lpBranch: null,
             lpArticle: null
           },
           "",
-          `${window.location.pathname}${window.location.search}${initHash}`
+          `${window.location.pathname}${window.location.search}${window.location.hash}`
         );
       } catch {
         // noop
@@ -387,22 +217,16 @@ export default function GameIntro({
         if (st.lpPhase !== "dialog") setProgress(1);
         return;
       }
-      const fromHash = parseHashCorporateSection();
-      setCorporateSection(fromHash);
+      setCorporateSection(null);
       setCorporateArticleId(null);
-      if (fromHash) {
-        setPhase("choices");
-        setProgress(1);
-      } else {
-        setSelectedBranchCity(null);
-        setPhase("choices");
-        setProgress(1);
-      }
+      setSelectedBranchCity(null);
+      setPhase("choices");
+      setProgress(1);
     };
 
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [initialCorpFromHash]);
+  }, [initialPhaseOverride]);
 
   useEffect(() => {
     soundOnRef.current = soundOn;
@@ -656,81 +480,17 @@ export default function GameIntro({
       SITE_CONTENT.brand.logoHorizontal,
       SITE_CONTENT.brand.logoSilhouette
     ];
-    let greetingImg = null;
     preloadSources.forEach((src) => {
       const img = new Image();
       img.src = src;
-      if (src === GAME_INTRO_CONFIG.poseGreeting) {
-        greetingImg = img;
-      }
     });
-
-    if (initialCorpFromHash) {
-      return () => {
-        cancelAnimationFrame(rafRef.current);
-        clearPendingTimers();
-        stopAudio();
-      };
-    }
-
-    if (prefersReducedMotion) {
-      fallbackStartRef.current = performance.now() + 200;
-      rafRef.current = requestAnimationFrame(tick);
-      const startAudioTimer = window.setTimeout(() => {
-        playClip(GAME_INTRO_CONFIG.voiceClips.welcome);
-      }, 200);
-      timersRef.current.push(startAudioTimer);
-      return () => {
-        cancelAnimationFrame(rafRef.current);
-        clearPendingTimers();
-        stopAudio();
-      };
-    }
-
-    // Tahan sebentar (~380ms) agar logo resmi terbaca utuh sambil memastikan maskot siap, lalu buka gerbang halus
-    let minDelayPassed = false;
-    let mascotReady = Boolean(greetingImg && greetingImg.complete);
-
-    const tryOpen = () => {
-      if (minDelayPassed && mascotReady) {
-        triggerWelcomeGateOpen(false);
-      }
-    };
-
-    if (greetingImg && !mascotReady) {
-      greetingImg.onload = () => {
-        mascotReady = true;
-        tryOpen();
-      };
-      greetingImg.onerror = () => {
-        mascotReady = true;
-        tryOpen();
-      };
-    }
-
-    const minHoldTimer = window.setTimeout(() => {
-      minDelayPassed = true;
-      tryOpen();
-    }, 380);
-    const maxHoldTimer = window.setTimeout(() => {
-      triggerWelcomeGateOpen(false);
-    }, 620);
-    timersRef.current.push(minHoldTimer, maxHoldTimer);
 
     return () => {
       cancelAnimationFrame(rafRef.current);
       clearPendingTimers();
       stopAudio();
     };
-  }, [
-    initialCorpFromHash,
-    prefersReducedMotion,
-    playClip,
-    tick,
-    clearPendingTimers,
-    stopAudio,
-    triggerWelcomeGateOpen
-  ]);
+  }, [clearPendingTimers, stopAudio]);
 
   useEffect(() => {
     if (submitSuccess && soundOnRef.current && !corporateSection) {
@@ -782,14 +542,35 @@ export default function GameIntro({
     setCorporateArticleId(null);
     setProgress(1);
     setPhase("choices");
-    pushHistoryView("choices", null, null, null);
+    if (onClearCompanionOverride) onClearCompanionOverride();
+    if (onNavigate) {
+      onNavigate("/");
+    } else {
+      pushHistoryView("choices", null, null, null);
+    }
   };
 
   const openCorporatePage = (sectionId, e, articleId = null) => {
-    if (e) e.stopPropagation();
+    if (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
     cancelAnimationFrame(rafRef.current);
     clearPendingTimers();
     stopAudio();
+    if (onNavigate) {
+      if (sectionId === "edukasi") {
+        onNavigate(articleId ? `/panduan/${articleId}` : "/panduan");
+        return;
+      }
+      if (sectionId === "cabang") {
+        onNavigate("/cabang");
+        return;
+      }
+      onNavigate("/tentang-kami", { section: sectionId || "profil" });
+      return;
+    }
     const targetPhase = phase === "dialog" ? "choices" : phase;
     if (phase === "dialog") {
       setProgress(1);
@@ -898,33 +679,26 @@ export default function GameIntro({
 
   if (corporateSection) {
     return (
-      <React.Suspense
-        fallback={
-          <div className="flex min-h-[100dvh] items-center justify-center bg-[#F6F5F2] p-6 text-base font-semibold text-[#17223B]">
-            Memuat halaman informasi resmi…
-          </div>
-        }
-      >
-        <CorporateView
-          initialSection={corporateSection}
-          initialArticleId={corporateArticleId}
-          onBackToCompanion={handleCloseCorporate}
-          onSelectCityForConsult={(selectedCity) => {
-            setCorporateSection(null);
-            setCorporateArticleId(null);
-            handleOpenLeadStep(selectedCity, "konsultasi-cabang");
-          }}
-          onStartSimulation={() => {
-            setCorporateSection(null);
-            setCorporateArticleId(null);
-            if (phase === "ask-profile" || phase === "ask-loan" || phase === "result") {
-              pushHistoryView(phase, null, selectedBranchCity, null);
-            } else {
-              handleSelectMenu(MASCOT_INTENT_MENUS[0]);
-            }
-          }}
-        />
-      </React.Suspense>
+      <CorporateView
+        initialSection={corporateSection}
+        initialArticleId={corporateArticleId}
+        onBackToCompanion={handleCloseCorporate}
+        onNavigate={onNavigate}
+        onSelectCityForConsult={(selectedCity) => {
+          setCorporateSection(null);
+          setCorporateArticleId(null);
+          handleOpenLeadStep(selectedCity, "konsultasi-cabang");
+        }}
+        onStartSimulation={() => {
+          setCorporateSection(null);
+          setCorporateArticleId(null);
+          if (phase === "ask-profile" || phase === "ask-loan" || phase === "result") {
+            pushHistoryView(phase, null, selectedBranchCity, null);
+          } else {
+            handleSelectMenu(MASCOT_INTENT_MENUS[0]);
+          }
+        }}
+      />
     );
   }
 
@@ -935,9 +709,7 @@ export default function GameIntro({
       role="main"
       aria-label="Pendamping Interaktif Layanan Pensiunan"
       onClick={phase === "dialog" ? handleStageTap : undefined}
-      className={`relative flex w-full flex-col justify-between overflow-x-hidden bg-[#F6F5F2] text-[#17223B] ${
-        isInteractiveStep ? "min-h-[100dvh]" : "h-[100dvh] min-h-[640px]"
-      }`}
+      className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden bg-[#F6F5F2] text-[#17223B]"
     >
       <audio
         ref={audioRef}
@@ -1026,48 +798,48 @@ export default function GameIntro({
               aria-label="Informasi Perusahaan"
               className="flex items-center gap-0.5 text-[12.5px] font-bold text-[#17223B] sm:gap-2 sm:text-[14px]"
             >
-              <button
-                type="button"
+              <a
+                href="/tentang-kami"
                 onClick={(e) => openCorporatePage("profil", e)}
                 data-testid="open-company-profile-btn"
                 className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
               >
-                <span className="hidden sm:inline">Profil Perusahaan</span>
+                <span className="hidden sm:inline">Tentang Kami</span>
                 <span className="sm:hidden">Profil</span>
-              </button>
+              </a>
 
               <span className="hidden h-3.5 w-[1px] bg-[#17223B]/20 sm:inline-block" aria-hidden="true" />
 
-              <button
-                type="button"
+              <a
+                href="/panduan"
                 onClick={(e) => openCorporatePage("edukasi", e)}
                 data-testid="open-education-btn"
                 className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
               >
-                Edukasi
-              </button>
+                Panduan
+              </a>
 
               <span className="hidden h-3.5 w-[1px] bg-[#17223B]/20 sm:inline-block" aria-hidden="true" />
 
-              <button
-                type="button"
-                onClick={(e) => openCorporatePage("karir", e)}
-                data-testid="open-careers-btn"
+              <a
+                href="/cabang"
+                onClick={(e) => openCorporatePage("cabang", e)}
+                data-testid="open-branches-btn"
                 className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
               >
-                Karir
-              </button>
+                Cabang
+              </a>
 
               <span className="hidden h-3.5 w-[1px] bg-[#17223B]/20 sm:inline-block" aria-hidden="true" />
 
-              <button
-                type="button"
+              <a
+                href="/tentang-kami#mitra"
                 onClick={(e) => openCorporatePage("mitra", e)}
                 data-testid="open-investor-btn"
                 className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
               >
                 Mitra
-              </button>
+              </a>
             </nav>
 
             <button
@@ -1245,37 +1017,42 @@ export default function GameIntro({
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#17223B]/10 pt-2.5 text-[12px]">
                   <span className="text-[#475569]">
-                    <button
-                      type="button"
+                    <a
+                      href="/tentang-kami"
                       onClick={(e) => openCorporatePage("profil", e)}
                       className="font-bold text-[#351080] hover:underline"
                     >
-                      Profil Perusahaan
-                    </button>
+                      Tentang Kami
+                    </a>
                     {" • "}
-                    <button
-                      type="button"
+                    <a
+                      href="/panduan"
                       onClick={(e) => openCorporatePage("edukasi", e)}
                       className="font-bold text-[#351080] hover:underline"
                     >
-                      Edukasi
-                    </button>
+                      Panduan
+                    </a>
                     {" • "}
-                    <button
-                      type="button"
-                      onClick={(e) => openCorporatePage("karir", e)}
+                    <a
+                      href="/cabang"
+                      onClick={(e) => openCorporatePage("cabang", e)}
                       className="font-bold text-[#351080] hover:underline"
                     >
-                      Karir
-                    </button>
+                      Cabang
+                    </a>
                     {" • "}
-                    <button
-                      type="button"
-                      onClick={(e) => openCorporatePage("mitra", e)}
+                    <a
+                      href="/kredit-prapensiun"
+                      onClick={(e) => {
+                        if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                          e.preventDefault();
+                          onNavigate("/kredit-prapensiun");
+                        }
+                      }}
                       className="font-bold text-[#351080] hover:underline"
                     >
-                      Mitra
-                    </button>
+                      Prapensiun
+                    </a>
                   </span>
 
                   <button

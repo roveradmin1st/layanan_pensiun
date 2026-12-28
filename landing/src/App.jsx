@@ -1,10 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LOAN_GOALS,
+  MASCOT_INTENT_MENUS,
   PUBLIC_CALCULATOR_CONFIG,
   SITE_CONTENT
 } from "./config/site-content.js";
+import {
+  getCanonicalUrl,
+  normalizeRoutePath,
+  resolveLegacyHashRoute,
+  resolveRouteConfig,
+  SITE_ORIGIN
+} from "./config/seo-routes.js";
 import GameIntro from "./components/GameIntro.jsx";
+import CorporateView from "./components/CorporateView.jsx";
+import SeoRouteView, { SeoOverviewBand } from "./components/SeoRouteView.jsx";
 
 const ALL_CITIES = SITE_CONTENT.kanwilList.flatMap((w) => w.branches);
 
@@ -180,13 +190,32 @@ function readInitialReferralCode() {
   }
 }
 
-export default function App() {
-  // Tangkap tag atribusi UTM & kode referral sekali saat kunjungan pertama agar tetap utuh saat berpindah halaman
-  const [utmAttributionTag] = useState(() => readInitialUtmTag());
-  const [referralCode] = useState(() => readInitialReferralCode());
+const STATIC_DEFAULT_TODAY_ISO = "2026-12-28";
+const STATIC_DEFAULT_RETIREMENT_ISO = "2028-12-01";
+
+function getTodayIsoLocal() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export default function App({ initialPath = "/" }) {
+  const [currentPath, setCurrentPath] = useState(() => normalizeRoutePath(initialPath));
+  const [corporateSection, setCorporateSection] = useState("profil");
+  const [companionOverride, setCompanionOverride] = useState(null);
+
+  // Anti-hydration-mismatch: seluruh pembacaan window.location.search, window.location.hash,
+  // sessionStorage, origin browser, dan tanggal hari ini berjalan pasca-mount di useEffect.
+  const [utmAttributionTag, setUtmAttributionTag] = useState("");
+  const [referralCode, setReferralCode] = useState("");
   const [referralAdvisor, setReferralAdvisor] = useState(null);
+  const [clientOrigin, setClientOrigin] = useState(SITE_ORIGIN);
+  const [todayIso, setTodayIso] = useState(STATIC_DEFAULT_TODAY_ISO);
+
   // Phase tracking untuk sinkronisasi widget Turnstile pada langkah form
-  const [activePhase, setActivePhase] = useState("dialog");
+  const [activePhase, setActivePhase] = useState("choices");
   // Mode permintaan: 'simulasi' (dari kalkulator) vs 'konsultasi-cabang' (Menu 04 / Profil Perusahaan)
   const [inquiryMode, setInquiryMode] = useState("simulasi");
 
@@ -196,13 +225,93 @@ export default function App() {
   const [age, setAge] = useState(63);
   const [ageInputText, setAgeInputText] = useState("63");
   const [ageTouched, setAgeTouched] = useState(false);
-  const [retirementDate, setRetirementDate] = useState(() => getDefaultRetirementDateIso(2));
+  const [retirementDate, setRetirementDate] = useState(STATIC_DEFAULT_RETIREMENT_ISO);
+  const retirementTouchedRef = useRef(false);
   const [salary, setSalary] = useState(4_500_000);
   const [salaryInputText, setSalaryInputText] = useState("4.500.000");
   const [plafond, setPlafond] = useState(100_000_000);
   const [tenorYears, setTenorYears] = useState(8);
   const [oldInstallment, setOldInstallment] = useState(0);
   const [oldInstallmentText, setOldInstallmentText] = useState("");
+
+  // Pasca-mount: sinkronkan query ?utm_* & ?ref=, origin, tanggal hari ini, dan redirect fallback #hash lama
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setUtmAttributionTag(readInitialUtmTag());
+    setReferralCode(readInitialReferralCode());
+    if (window.location?.origin) {
+      setClientOrigin(window.location.origin);
+    }
+    setTodayIso(getTodayIsoLocal());
+    if (!retirementTouchedRef.current) {
+      setRetirementDate(getDefaultRetirementDateIso(2));
+    }
+
+    const legacy = resolveLegacyHashRoute(window.location.hash);
+    if (legacy) {
+      const qs = window.location.search || "";
+      const hashKeep = legacy.section === "karir" || legacy.section === "mitra" ? `#${legacy.section}` : "";
+      try {
+        window.history.replaceState(null, "", `${legacy.path}${qs}${hashKeep}`);
+      } catch {
+        // noop
+      }
+      setCurrentPath(legacy.path);
+      if (legacy.section) setCorporateSection(legacy.section);
+      setCompanionOverride(null);
+    }
+  }, []);
+
+  const currentRoute = useMemo(() => resolveRouteConfig(currentPath), [currentPath]);
+
+  // Sinkronkan title & canonical meta saat berpindah Clean URL di sisi klien
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = currentRoute.title;
+    const canonEl = document.querySelector('link[rel="canonical"]');
+    if (canonEl) {
+      canonEl.setAttribute("href", getCanonicalUrl(currentRoute.path));
+    }
+  }, [currentRoute]);
+
+  // Sinkronkan tombol Back/Forward browser dengan Clean URL pathname
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const onPopState = () => {
+      const nextPath = normalizeRoutePath(window.location.pathname);
+      setCurrentPath(nextPath);
+      setCompanionOverride(null);
+      const hashSec = resolveLegacyHashRoute(window.location.hash);
+      if (hashSec?.section) {
+        setCorporateSection(hashSec.section);
+      } else {
+        setCorporateSection("profil");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const navigateToRoute = useCallback((rawTargetPath, opts = {}) => {
+    const cleanPath = normalizeRoutePath(rawTargetPath);
+    const nextSection = opts.section || "profil";
+    setCompanionOverride(null);
+    setCorporateSection(nextSection);
+    setCurrentPath(cleanPath);
+    if (typeof window !== "undefined") {
+      const qs = window.location.search || "";
+      const hashPart =
+        cleanPath === "/tentang-kami" && (nextSection === "karir" || nextSection === "mitra")
+          ? `#${nextSection}`
+          : "";
+      try {
+        window.history.pushState({ lpRoute: cleanPath }, "", `${cleanPath}${qs}${hashPart}`);
+      } catch {
+        // noop
+      }
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, []);
 
   // Lead Capture Form State (POST /api/public/leads)
   const [institution, setInstitution] = useState("TASPEN");
@@ -291,8 +400,7 @@ export default function App() {
       };
     }
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayStart = parseIsoDateLocal(todayIso) || new Date(2026, 11, 28);
     const diffDays = (retDt.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24);
     const monthsToRetirement = diffDays <= 0 ? 0 : Math.max(1, Math.round(diffDays / 30.4375));
     const activeTenorMonths = Math.min(effectiveTenorMonths, monthsToRetirement);
@@ -353,7 +461,7 @@ export default function App() {
       badge: "Prapensiun Menengah / Jangka Panjang",
       detail: `Sisa masa dinas aktif ${remainingLabel} (${monthsToRetirement} bulan menuju ${formattedDate}). Dapat didampingi dengan pilihan skema Prapensiun hingga 10 tahun sebelum pensiun.`
     };
-  }, [pensionStatus, retirementDate, effectiveTenorMonths]);
+  }, [pensionStatus, retirementDate, effectiveTenorMonths, todayIso]);
 
   const estimate = useMemo(() => {
     const lowRaw = calcAnnuityMonthly(
@@ -558,7 +666,13 @@ export default function App() {
     setAgeInputText(String(clamped));
   }, []);
 
+  const handleRetirementDateChange = useCallback((nextIso) => {
+    retirementTouchedRef.current = true;
+    setRetirementDate(nextIso);
+  }, []);
+
   const handleRetirementQuickYears = useCallback((yearsAhead) => {
+    retirementTouchedRef.current = true;
     setRetirementDate(getDefaultRetirementDateIso(yearsAhead));
   }, []);
 
@@ -618,10 +732,7 @@ export default function App() {
 
   // Susun tautan WhatsApp untuk membagikan estimasi simulasi ke anak / keluarga
   const familyShareUrl = useMemo(() => {
-    const origin =
-      typeof window !== "undefined" && window.location?.origin
-        ? window.location.origin
-        : "https://layananpensiunan.id";
+    const origin = clientOrigin || SITE_ORIGIN;
     const lines = [
       "Ringkasan Estimasi Awal — Layanan Pensiunan",
       `• Status: ${pensionStatus} (Usia ${age} thn)`
@@ -658,7 +769,8 @@ export default function App() {
     estimate.installmentHigh,
     estimate.remainingSalary,
     estimate.estimatedMonthlySaving,
-    referralCode
+    referralCode,
+    clientOrigin
   ]);
 
   const handleLeadSubmit = async (e) => {
@@ -801,71 +913,137 @@ export default function App() {
     }
   };
 
+  const handleLaunchPresetFromSeo = useCallback(
+    (preset) => {
+      const targetPreset = preset || MASCOT_INTENT_MENUS[0];
+      handleApplyIntentPreset(targetPreset);
+      setSubmitSuccess(null);
+      setSubmitError("");
+      setCompanionOverride({ phase: "ask-profile" });
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    },
+    [handleApplyIntentPreset]
+  );
+
+  const handleLaunchConsultFromSeo = useCallback((prefillCity = "") => {
+    if (prefillCity) setCity(prefillCity);
+    setInquiryMode("konsultasi-cabang");
+    setSubmitSuccess(null);
+    setSubmitError("");
+    setCompanionOverride({ phase: "lead-form", city: prefillCity });
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, []);
+
+  if (!companionOverride && currentRoute.kind === "about") {
+    return (
+      <CorporateView
+        initialSection={corporateSection}
+        onBackToCompanion={() => navigateToRoute("/")}
+        onNavigate={navigateToRoute}
+        onSelectCityForConsult={handleLaunchConsultFromSeo}
+        onStartSimulation={() => handleLaunchPresetFromSeo(MASCOT_INTENT_MENUS[0])}
+      />
+    );
+  }
+
+  if (!companionOverride && currentRoute.kind !== "home") {
+    return (
+      <SeoRouteView
+        route={currentRoute}
+        onNavigate={navigateToRoute}
+        onStartPreset={handleLaunchPresetFromSeo}
+        onConsultCity={handleLaunchConsultFromSeo}
+      />
+    );
+  }
+
+  const showHomeSeoOverview =
+    !companionOverride &&
+    currentRoute.kind === "home" &&
+    (activePhase === "choices" || activePhase === "dialog");
+
   return (
-    <GameIntro
-      onPhaseChange={setActivePhase}
-      inquiryMode={inquiryMode}
-      setInquiryMode={setInquiryMode}
-      selectedGoalId={selectedGoalId}
-      pensionStatus={pensionStatus}
-      pensionStatusOptions={PENSION_STATUS_OPTIONS}
-      onStatusSelect={handleStatusSelect}
-      age={age}
-      ageInputText={ageInputText}
-      onAgeInputChange={handleAgeInputChange}
-      onAgeBlur={handleAgeBlur}
-      onAgeStep={handleAgeStep}
-      retirementDate={retirementDate}
-      onRetirementDateChange={setRetirementDate}
-      onRetirementQuickYears={handleRetirementQuickYears}
-      prapenAnalysis={prapenAnalysis}
-      maxAllowedTenorYears={maxAllowedTenorYears}
-      salary={salary}
-      salaryInputText={salaryInputText}
-      salaryPresets={SALARY_PRESETS}
-      onSalaryTextChange={handleSalaryTextChange}
-      onSalaryPreset={handleSalaryPreset}
-      oldInstallment={oldInstallment}
-      oldInstallmentText={oldInstallmentText}
-      onOldInstallmentTextChange={handleOldInstallmentTextChange}
-      plafond={plafond}
-      plafondQuickChips={PLAFOND_QUICK_CHIPS}
-      onPlafondChange={handlePlafondChange}
-      effectiveTenorYears={effectiveTenorYears}
-      effectiveTenorMonths={effectiveTenorMonths}
-      tenorQuickChips={TENOR_QUICK_CHIPS}
-      onTenorChange={handleTenorChange}
-      onApplySafeSuggestion={handleApplySafeSuggestion}
-      activeGoal={activeGoal}
-      estimate={estimate}
-      familyShareUrl={familyShareUrl}
-      formatRupiah={formatRupiah}
-      formatRupiahCompact={formatRupiahCompact}
-      formatMonthsHuman={formatMonthsHuman}
-      onApplyIntentPreset={handleApplyIntentPreset}
-      institution={institution}
-      setInstitution={setInstitution}
-      name={name}
-      setName={setName}
-      phone={phone}
-      setPhone={setPhone}
-      city={city}
-      setCity={setCity}
-      allCities={ALL_CITIES}
-      pdpConsent={pdpConsent}
-      setPdpConsent={setPdpConsent}
-      pdpConsentVersion={pdpConsentVersion}
-      companyWebsite={companyWebsite}
-      setCompanyWebsite={setCompanyWebsite}
-      submitting={submitting}
-      submitError={submitError}
-      setSubmitError={setSubmitError}
-      submitSuccess={submitSuccess}
-      setSubmitSuccess={setSubmitSuccess}
-      onLeadSubmit={handleLeadSubmit}
-      referralAdvisor={referralAdvisor}
-      turnstileSiteKey={turnstileSiteKey}
-      turnstileContainerRef={turnstileContainerRef}
-    />
+    <>
+      <GameIntro
+        onPhaseChange={setActivePhase}
+        onNavigate={navigateToRoute}
+        initialPhaseOverride={companionOverride?.phase || null}
+        onClearCompanionOverride={() => setCompanionOverride(null)}
+        inquiryMode={inquiryMode}
+        setInquiryMode={setInquiryMode}
+        selectedGoalId={selectedGoalId}
+        pensionStatus={pensionStatus}
+        pensionStatusOptions={PENSION_STATUS_OPTIONS}
+        onStatusSelect={handleStatusSelect}
+        age={age}
+        ageInputText={ageInputText}
+        onAgeInputChange={handleAgeInputChange}
+        onAgeBlur={handleAgeBlur}
+        onAgeStep={handleAgeStep}
+        retirementDate={retirementDate}
+        onRetirementDateChange={handleRetirementDateChange}
+        onRetirementQuickYears={handleRetirementQuickYears}
+        prapenAnalysis={prapenAnalysis}
+        maxAllowedTenorYears={maxAllowedTenorYears}
+        salary={salary}
+        salaryInputText={salaryInputText}
+        salaryPresets={SALARY_PRESETS}
+        onSalaryTextChange={handleSalaryTextChange}
+        onSalaryPreset={handleSalaryPreset}
+        oldInstallment={oldInstallment}
+        oldInstallmentText={oldInstallmentText}
+        onOldInstallmentTextChange={handleOldInstallmentTextChange}
+        plafond={plafond}
+        plafondQuickChips={PLAFOND_QUICK_CHIPS}
+        onPlafondChange={handlePlafondChange}
+        effectiveTenorYears={effectiveTenorYears}
+        effectiveTenorMonths={effectiveTenorMonths}
+        tenorQuickChips={TENOR_QUICK_CHIPS}
+        onTenorChange={handleTenorChange}
+        onApplySafeSuggestion={handleApplySafeSuggestion}
+        activeGoal={activeGoal}
+        estimate={estimate}
+        familyShareUrl={familyShareUrl}
+        formatRupiah={formatRupiah}
+        formatRupiahCompact={formatRupiahCompact}
+        formatMonthsHuman={formatMonthsHuman}
+        onApplyIntentPreset={handleApplyIntentPreset}
+        institution={institution}
+        setInstitution={setInstitution}
+        name={name}
+        setName={setName}
+        phone={phone}
+        setPhone={setPhone}
+        city={city}
+        setCity={setCity}
+        allCities={ALL_CITIES}
+        pdpConsent={pdpConsent}
+        setPdpConsent={setPdpConsent}
+        pdpConsentVersion={pdpConsentVersion}
+        companyWebsite={companyWebsite}
+        setCompanyWebsite={setCompanyWebsite}
+        submitting={submitting}
+        submitError={submitError}
+        setSubmitError={setSubmitError}
+        submitSuccess={submitSuccess}
+        setSubmitSuccess={setSubmitSuccess}
+        onLeadSubmit={handleLeadSubmit}
+        referralAdvisor={referralAdvisor}
+        turnstileSiteKey={turnstileSiteKey}
+        turnstileContainerRef={turnstileContainerRef}
+      />
+      {showHomeSeoOverview && (
+        <SeoOverviewBand
+          route={currentRoute}
+          onNavigate={navigateToRoute}
+          onStartPreset={handleLaunchPresetFromSeo}
+          onConsultCity={handleLaunchConsultFromSeo}
+        />
+      )}
+    </>
   );
 }

@@ -92,21 +92,21 @@ export default function IndonesiaBranchMap({
   operationalHours,
   onStartSimulation
 }) {
-  // Di layar sempit, peta seluruh Indonesia terlalu kecil untuk dibaca: mulai dari tampilan perbesar wilayah
-  const [viewMode, setViewMode] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth < 640 ? "focus" : "all"
-  ); // "all" | "focus"
+  // Anti-hydration-mismatch: inisialisasi deterministik identik SSR/client, lalu sesuaikan layar sempit di useEffect
+  const [viewMode, setViewMode] = useState("all"); // "all" | "focus"
   const [hoveredKanwil, setHoveredKanwil] = useState(null);
   const [hoveredCityName, setHoveredCityName] = useState(null);
   const [hoveredProvince, setHoveredProvince] = useState(null);
 
-  const [camera, setCamera] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth < 640
-      ? INDONESIA_KANWIL_CAMERAS[activeKanwilCode] || INDONESIA_KANWIL_CAMERAS.ALL
-      : INDONESIA_KANWIL_CAMERAS.ALL
-  );
+  const [camera, setCamera] = useState(() => INDONESIA_KANWIL_CAMERAS.ALL);
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      setViewMode("focus");
+    }
+  }, []);
 
   // Lebar render aktual peta (px) untuk ukuran pin/label yang konstan di semua layar
   const mapWrapRef = useRef(null);

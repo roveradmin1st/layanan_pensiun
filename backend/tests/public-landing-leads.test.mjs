@@ -58,6 +58,16 @@ test("Public Landing Bundle & Source Guardrails: isolated from frontend/src and 
           `Built public bundle ${path.basename(file)} must not reference internal route ${forbidden}`
         );
       }
+      assert.equal(
+        text.includes("fonts.googleapis.com"),
+        false,
+        `Built public bundle ${path.basename(file)} must self-host fonts without fonts.googleapis.com`
+      );
+      assert.equal(
+        text.includes("[KONFIRMASI PEMILIK"),
+        false,
+        `Built public bundle ${path.basename(file)} must not contain [KONFIRMASI PEMILIK placeholder`
+      );
     }
   }
 });
@@ -180,11 +190,55 @@ db.close();`,
     assert.equal(internalRoot.status, 200);
     assert.match(internalRoot.text, /<title>Disposable test<\/title>/);
     assert.equal(internalRoot.headers.get("x-robots-tag"), "noindex, nofollow, noarchive, nosnippet");
+    assert.equal(internalRoot.headers.get("cache-control"), "no-cache, no-store, must-revalidate");
 
     const publicRoot = await call("GET", "/", null, null, { "X-LP-Surface": "public-landing" });
     assert.equal(publicRoot.status, 200);
     assert.match(publicRoot.text, /<title>Layanan Pensiunan — Public Landing<\/title>/);
     assert.equal(publicRoot.headers.get("x-robots-tag"), null, "Public landing HTML must not send noindex");
+    assert.equal(publicRoot.headers.get("cache-control"), "no-cache", "Public landing HTML must enable bfcache via no-cache without no-store");
+
+    // 1b. Fase 2B: Strict HTTP 404, 301 trailing-slash normalization, & marketing query safety on public surface
+    const publicWithQuery = await call(
+      "GET",
+      "/?ref=MO-TEST&utm_source=wa&utm_campaign=pensiun",
+      null,
+      null,
+      { "X-LP-Surface": "public-landing" }
+    );
+    assert.equal(publicWithQuery.status, 200);
+    assert.equal(publicWithQuery.headers.get("cache-control"), "no-cache");
+
+    const publicSubroute = await call(
+      "GET",
+      "/kredit-prapensiun?ref=MO-TEST&utm_source=wa",
+      null,
+      null,
+      { "X-LP-Surface": "public-landing" }
+    );
+    assert.equal(publicSubroute.status, 200);
+    assert.equal(publicSubroute.headers.get("x-robots-tag"), null);
+
+    const trailingSlashRes = await fetch(
+      `${running.base}/kredit-prapensiun/?ref=MO-TEST&utm_source=wa`,
+      {
+        method: "GET",
+        redirect: "manual",
+        headers: { "X-LP-Surface": "public-landing" }
+      }
+    );
+    assert.equal(trailingSlashRes.status, 301);
+    assert.equal(
+      trailingSlashRes.headers.get("location"),
+      "/kredit-prapensiun?ref=MO-TEST&utm_source=wa"
+    );
+
+    const unknownPublicRes = await call("GET", "/url-acak-tidak-ada", null, null, {
+      "X-LP-Surface": "public-landing"
+    });
+    assert.equal(unknownPublicRes.status, 404);
+    assert.equal(unknownPublicRes.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.equal(unknownPublicRes.headers.get("cache-control"), "no-cache");
 
     for (const blockedApi of ["/api/auth/login", "/api/users", "/api/leads", "/api/backup"]) {
       const blockedRes = await call(
