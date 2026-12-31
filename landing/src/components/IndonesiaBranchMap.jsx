@@ -17,7 +17,7 @@ import {
 
 const BRAND = "#351080";
 const INK = "#17223B";
-const GREEN = "#078D67";
+const GREEN = "#046C4E";
 
 const KANWIL_SHORT_NAMES = {
   "WIL-1": "Sumatera Utara & Aceh",
@@ -307,8 +307,8 @@ export default function IndonesiaBranchMap({
             >
               <div className="flex items-baseline justify-between gap-2">
                 <span
-                  className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
-                    isActive ? "text-[#078D67]" : "text-[#475569]"
+                  className={`text-[11.5px] font-semibold ${
+                    isActive ? "text-[#046C4E]" : "text-[#475569]"
                   }`}
                 >
                   {kw.code}
@@ -335,9 +335,9 @@ export default function IndonesiaBranchMap({
 
       {/* BARIS STATUS + PILIHAN SKALA PETA (TEKS SEDERHANA, TANPA KOTAK) */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13.5px] text-[#17223B]/65">
+        <p className="text-[13.5px] text-[#17223B]/72">
           <span className="font-semibold text-[#17223B]">{activeKanwil.name}</span>
-          <span className="mx-2 text-[#17223B]/25">/</span>
+          <span className="mx-2 text-slate-500" aria-hidden="true">/</span>
           {activeKanwil.branches.length} titik layanan
         </p>
         <div className="flex items-center gap-5 text-[13px] font-semibold">
@@ -615,7 +615,7 @@ export default function IndonesiaBranchMap({
         <button
           type="button"
           onClick={onStartSimulation}
-          className="font-bold text-[#078D67] hover:underline"
+          className="font-bold text-[#046C4E] hover:underline"
         >
           Atau hitung simulasi dana dulu →
         </button>

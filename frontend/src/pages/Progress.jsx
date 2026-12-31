@@ -280,8 +280,27 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
   );
 }
 
+function todayWibDateInput() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === "year")?.value;
+    const m = parts.find((p) => p.type === "month")?.value;
+    const d = parts.find((p) => p.type === "day")?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // fallback local calendar date
+  }
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 function ActionPanel({ app, user, onChanged }) {
-  const [v, setV] = useState({ note: "", process_date: new Date().toISOString().slice(0, 10), ref_no: "", booking_date: "", credit_no: "" });
+  const [v, setV] = useState(() => ({ note: "", process_date: todayWibDateInput(), ref_no: "", booking_date: "", credit_no: "" }));
   const [busy, setBusy] = useState(false);
   const role = user.role, p = app.pending || {};
   const isOpsOrAdmin = ["super_admin", "admin_ops", "admin_branch"].includes(role);

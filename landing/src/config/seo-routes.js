@@ -519,7 +519,7 @@ export const CANONICAL_ROUTES = [
     eyebrow: "Profil Perusahaan & Tata Kelola",
     h1: "Tentang PT Kolaborasi Ekosistem Nusantara (KEN) — Pengelola Layanan Pensiunan",
     answerFirst:
-      "PT Kolaborasi Ekosistem Nusantara (KEN) adalah pengelola unit flagship Layanan Pensiunan yang menjalankan fungsi informasi, simulasi awal, pendampingan administrasi, dan koordinasi pembiayaan pensiun serta prapensiun di 7 Kantor Wilayah dan 29 Kota Cabang Indonesia. Penyaluran pembiayaan dilaksanakan melalui Bank Mitra dan lembaga jasa keuangan resmi berizin di Indonesia.",
+      "PT Kolaborasi Ekosistem Nusantara (KEN) adalah pengelola unit usaha utama Layanan Pensiunan yang menjalankan fungsi informasi, simulasi awal, pendampingan administrasi, dan koordinasi pembiayaan pensiun serta prapensiun di 7 Kantor Wilayah dan 29 Kota Cabang Indonesia. Penyaluran pembiayaan dilaksanakan melalui Bank Mitra dan lembaga jasa keuangan resmi berizin di Indonesia.",
     comparisonTable: {
       caption: "Pemisahan Peran & Batas Kewenangan Resmi PT KEN vs. Bank Mitra",
       headers: ["Ruang Lingkup", "PT Kolaborasi Ekosistem Nusantara (Layanan Pensiunan)", "Bank Mitra & Lembaga Jasa Keuangan Berizin"],
@@ -595,7 +595,9 @@ export function normalizeRoutePath(rawPath) {
   if (!rawPath || typeof rawPath !== "string") return "/";
   const trimmed = rawPath.split("?")[0].split("#")[0].trim();
   if (!trimmed || trimmed === "/") return "/";
-  const noTrailing = trimmed.replace(/\/+$/, "");
+  const noIndex = trimmed.replace(/\/index\.html$/i, "");
+  if (!noIndex || noIndex === "/") return "/";
+  const noTrailing = noIndex.replace(/\/+$/, "");
   return noTrailing.startsWith("/") ? noTrailing : `/${noTrailing}`;
 }
 

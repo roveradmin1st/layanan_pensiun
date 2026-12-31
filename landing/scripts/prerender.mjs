@@ -48,20 +48,24 @@ function buildNotFoundHtml(templateHtml) {
   </head>
   <body class="min-h-screen bg-[#F6F5F2] text-[#17223B]">
     <main class="mx-auto flex min-h-screen max-w-[680px] flex-col items-center justify-center px-5 py-14 text-center">
-      <img src="/brand/layanan-pensiunan-logo-horizontal.webp" alt="Layanan Pensiunan" class="mb-6 h-10 w-auto object-contain" />
+      <div class="mb-6 flex items-center justify-center gap-3">
+        <img src="/brand/layanan-pensiunan-logo-horizontal.webp" alt="Layanan Pensiunan" class="h-9 w-auto object-contain" />
+        <span class="h-5 w-px bg-[#17223B]/15" aria-hidden="true"></span>
+        <img src="/brand/logo-pt-ken.png" alt="PT Kolaborasi Ekosistem Nusantara" class="h-7 w-auto object-contain" />
+      </div>
       <div class="w-full rounded-2xl border border-[#17223B]/12 bg-white p-7 shadow-sm sm:p-10">
-        <div class="text-[12px] font-bold uppercase tracking-[0.14em] text-[#078D67]">Kode 404 • Halaman Tidak Ditemukan</div>
+        <p class="text-[13px] font-semibold text-[#046C4E]">Halaman Tidak Ditemukan (404)</p>
         <h1 class="mt-2 font-display text-[26px] font-extrabold leading-tight text-[#17223B] sm:text-[32px]">
           Maaf, halaman yang Bapak/Ibu tuju tidak tersedia.
         </h1>
-        <p class="mt-3 text-[15px] leading-[1.7] text-[#17223B]/75">
+        <p class="mt-3 text-[15px] leading-[1.7] text-[#17223B]/78">
           Alamat tautan mungkin sudah berubah atau keliru ketik. Bapak/Ibu dapat kembali ke halaman utama untuk simulasi kredit pensiun, program prapensiun, atau melihat cabang terdekat gratis (Rp 0).
         </p>
         <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <a href="/" class="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#351080] px-5 text-[14.5px] font-bold text-white hover:bg-[#5720B8]">
+          <a href="/" class="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#351080] px-5 text-[14.5px] font-bold text-white hover:bg-[#290C66]">
             Kembali ke Beranda
           </a>
-          <a href="/simulasi-kredit-pensiunan" class="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#078D67] px-5 text-[14.5px] font-bold text-white hover:bg-[#056C4F]">
+          <a href="/simulasi-kredit-pensiunan" class="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#046C4E] px-5 text-[14.5px] font-bold text-white hover:bg-[#03543F]">
             Simulasi Kredit Pensiun
           </a>
         </div>
@@ -73,7 +77,7 @@ function buildNotFoundHtml(templateHtml) {
           <a href="/tentang-kami" class="hover:underline">Tentang PT KEN</a>
         </nav>
         <p class="mt-5 text-[12.5px] text-[#475569]">
-          Butuh bantuan langsung? WhatsApp Resmi: <a href="https://wa.me/6285121142064" rel="noopener noreferrer" class="font-bold text-[#078D67] hover:underline">0851 2114 2064 (Peni)</a>
+          Butuh bantuan langsung? WhatsApp Resmi: <a href="https://wa.me/6285121142064" rel="noopener noreferrer" class="font-bold text-[#046C4E] hover:underline">0851 2114 2064 (Peni)</a>
         </p>
       </div>
     </main>

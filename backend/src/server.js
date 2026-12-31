@@ -41,7 +41,7 @@ import {
   getCitiesForBranch
 } from "./config/branches.js";
 import { createPensionPreviewRouter } from "./routes/bsi-pensiun-preview.js";
-import { createPublicLeadsRouter } from "./routes/public-leads.js";
+import { createPublicLeadsRouter, DEFAULT_PDP_CONSENT_VERSION } from "./routes/public-leads.js";
 import {
   calculateMax,
   calculatePreview,
@@ -75,12 +75,15 @@ import { LoginLimiter } from "./security/login-limiter.js";
 import { documentVersion, documentHash, documentFileId, documentAccepted } from "./security/application-documents.js";
 import { buildZipBuffer, sanitizeSafeFilename } from "./utils/zip-builder.js";
 import {
+  containsHtmlAngleBrackets,
   parseImportFile,
   parseLeadContacts,
   resolveLeadContacts,
-  sanitizeCellValue
+  sanitizeCellValue,
+  sanitizePersonOrPlaceName
 } from "./utils/lead-import-parser.js";
 import {
+  buildProtectedLeadSets,
   buildWorkforceProductivity,
   planOrExecuteRecall,
   planOrExecuteAutoDistribute,
@@ -181,6 +184,28 @@ function parseBoundedPageSize(raw, defaultSize = 10, maxSize = MAX_PAGE_SIZE) {
   return Math.min(maxSize, n);
 }
 
+function nextUniqueDocNo(items, field, prefix, ym = yearMonthWibCompact()) {
+  const list = Array.isArray(items) ? items : [];
+  const used = new Set();
+  let maxSeq = list.length;
+  for (const entry of list) {
+    if (!entry) continue;
+    const val = String(entry[field] || "");
+    if (!val) continue;
+    used.add(val);
+    const m = val.match(/-(\d+)$/);
+    if (m) {
+      const parsed = Number.parseInt(m[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxSeq) maxSeq = parsed;
+    }
+  }
+  let candidateNum = Math.max(list.length + 1, maxSeq + 1);
+  while (used.has(`${prefix}-${ym}-${String(candidateNum).padStart(4, "0")}`)) {
+    candidateNum += 1;
+  }
+  return `${prefix}-${ym}-${String(candidateNum).padStart(4, "0")}`;
+}
+
 // Public Surface Guard (Seam #1: isolates layananpensiunan.id from internal CRM & /api/*)
 app.use((req, res, next) => {
   if (!isPublicSurface(req)) return next();
@@ -217,6 +242,7 @@ app.get("/api/public/config", (req, res) => {
   }
   return res.status(200).json({
     turnstile_site_key,
+    pdp_consent_version: DEFAULT_PDP_CONSENT_VERSION,
     ...(referral ? { referral } : {})
   });
 });
@@ -2636,11 +2662,11 @@ app.post("/api/simulations/draft", requireAuth, requireRoles("marketing", "sales
   const nowIso = new Date().toISOString();
 
   const draftSim = withTransaction(() => {
-    const seq = String(store.simulations.length + 1).padStart(4, "0");
     const ym = yearMonthWibCompact();
+    const draftNo = nextUniqueDocNo(store.simulations, "sim_no", "DRF", ym);
     const createdDraft = {
       id: `sim-${crypto.randomUUID()}`,
-      sim_no: `DRF-${ym}-${seq}`,
+      sim_no: draftNo,
       lead_id: linkedLead ? linkedLead.id : null,
       bank_key: bankKey,
       bsi_product_code: body.bsi_product_code || null,
@@ -2862,12 +2888,12 @@ app.post("/api/simulations", requireAuth, (req, res) => {
   }
 
   const sim = withTransaction(() => {
-    const seq = String(store.simulations.length + 1).padStart(4, "0");
     const ym = yearMonthWibCompact();
+    const nextSimNo = nextUniqueDocNo(store.simulations, "sim_no", "SIM", ym);
     if (existingDraft) {
       const prevDraftNo = existingDraft.sim_no;
       existingDraft.sim_no = String(prevDraftNo || "").startsWith("DRF-")
-        ? `SIM-${ym}-${seq}`
+        ? nextSimNo
         : prevDraftNo;
       existingDraft.lead_id = body.lead_id || existingDraft.lead_id || null;
       existingDraft.bank_key = bankKey;
@@ -2894,7 +2920,7 @@ app.post("/api/simulations", requireAuth, (req, res) => {
     }
     const createdSim = {
       id: `sim-${crypto.randomUUID()}`,
-      sim_no: `SIM-${ym}-${seq}`,
+      sim_no: nextSimNo,
       lead_id: body.lead_id || null,
       bank_key: bankKey,
       bsi_product_code: result.bsi_product_code || null,
@@ -3225,8 +3251,8 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
     }
 
     sim.status = "approved";
-    const seq = String(store.applications.length + 1).padStart(4, "0");
     const ym = yearMonthWibCompact();
+    const nextAppNo = nextUniqueDocNo(store.applications, "app_no", "APP", ym);
     const partnerCfg = store.partner_parameters[sim.bank_key] || store.partner_parameters.ams2;
 
     const fallbackCreatorId = sim.created_by || req.user.id;
@@ -3234,7 +3260,7 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
 
     const createdApp = {
       id: `app-${crypto.randomUUID()}`,
-      app_no: `APP-${ym}-${seq}`,
+      app_no: nextAppNo,
       sim_id: sim.id,
       lead_id: lead.id,
       lead_name: lead.name,
@@ -3369,15 +3395,121 @@ const ADMIN_LEAD_ALLOWED_FIELDS = [
   "assigned_to"
 ];
 
-function serializeLeadForResponse(lead) {
+function serializeLeadForResponse(lead, protectedSets = null) {
   if (!lead) return null;
   const contacts = resolveLeadContacts(lead);
-  return {
+  const base = {
     ...lead,
     phone: contacts.phone,
     mobile_phone: contacts.mobile_phone,
     telephone: contacts.telephone,
     city_label: formatCanonicalCity(lead.city, lead.branch)
+  };
+  if (protectedSets) {
+    const prot = getLeadDeleteProtection(lead, protectedSets);
+    base.can_delete = !prot.protected;
+    base.delete_protection_code = prot.code;
+    base.delete_protection_reason = prot.detail;
+  }
+  return base;
+}
+
+function getLeadDeleteProtection(lead, protectedSets) {
+  if (!lead) {
+    return { protected: true, code: "INVALID_LEAD", detail: "Data lead tidak valid." };
+  }
+  if (protectedSets?.appLeadIds?.has(lead.id)) {
+    return { protected: true, code: "HAS_APPLICATION", detail: "Lead sudah memiliki data pengajuan kredit." };
+  }
+  if (protectedSets?.claimLeadIds?.has(lead.id)) {
+    return { protected: true, code: "HAS_CLAIM", detail: "Lead sudah memiliki data klaim insentif." };
+  }
+  if (protectedSets?.approvedSimLeadIds?.has(lead.id)) {
+    return { protected: true, code: "HAS_APPROVED_SIMULATION", detail: "Lead memiliki simulasi yang sudah disetujui." };
+  }
+  if (lead.status === "proses") {
+    return { protected: true, code: "STATUS_PROSES", detail: "Lead berstatus 'Proses' tidak dapat dihapus." };
+  }
+  if (lead.status === "berhasil") {
+    return { protected: true, code: "STATUS_BERHASIL", detail: "Lead berstatus 'Berhasil / Cair' tidak dapat dihapus." };
+  }
+  return { protected: false, code: null, detail: null };
+}
+
+function validateLeadDeleteReason(rawReason) {
+  if (rawReason === undefined || rawReason === null || typeof rawReason !== "string") {
+    return { ok: false, error: "Alasan penghapusan wajib diisi (5–240 karakter)." };
+  }
+  const clean = sanitizeCellValue(rawReason).replace(/[<>]/g, "").trim();
+  if (clean.length < 5 || clean.length > 240) {
+    return { ok: false, error: "Alasan penghapusan wajib terdiri dari 5 hingga 240 karakter." };
+  }
+  return { ok: true, value: clean };
+}
+
+function collectReferencedUploadIdsExcludingLeads(store, deletingLeadIdSet) {
+  const referenced = new Set();
+  for (const appItem of store.applications || []) {
+    for (const doc of appItem.checklist || []) {
+      const fid = documentFileId(appItem, doc);
+      if (fid) referenced.add(fid);
+      if (Array.isArray(doc.version_history)) {
+        for (const ver of doc.version_history) {
+          if (ver?.file_id) referenced.add(ver.file_id);
+        }
+      }
+    }
+  }
+  for (const claim of store.claims || []) {
+    if (claim.booking_file_id) referenced.add(claim.booking_file_id);
+    if (claim.payment_file_id) referenced.add(claim.payment_file_id);
+    if (claim.id) {
+      referenced.add(`${claim.id}-booking`);
+      referenced.add(`${claim.id}-payment`);
+    }
+  }
+  for (const otherLead of store.leads || []) {
+    if (!otherLead || deletingLeadIdSet.has(otherLead.id)) continue;
+    for (const doc of otherLead.documents || []) {
+      if (doc?.id) referenced.add(doc.id);
+    }
+  }
+  return referenced;
+}
+
+function purgeLeadsInStore(store, leadsToDelete) {
+  const deletingIds = new Set(leadsToDelete.map((l) => l.id));
+  const referencedDocIds = collectReferencedUploadIdsExcludingLeads(store, deletingIds);
+  const deletedFileIds = new Set();
+
+  for (const lead of leadsToDelete) {
+    for (const doc of lead.documents || []) {
+      if (doc?.id && !referencedDocIds.has(doc.id) && !deletedFileIds.has(doc.id)) {
+        deleteUploadedFile(doc.id);
+        deletedFileIds.add(doc.id);
+      }
+    }
+  }
+
+  let unlinkedSimulationsCount = 0;
+  for (const sim of store.simulations || []) {
+    if (sim?.lead_id && deletingIds.has(sim.lead_id)) {
+      sim.lead_id = null;
+      unlinkedSimulationsCount += 1;
+    }
+  }
+
+  for (const lr of store.lead_requests || []) {
+    if (Array.isArray(lr.allocated_lead_ids)) {
+      lr.allocated_lead_ids = lr.allocated_lead_ids.filter((id) => !deletingIds.has(id));
+    }
+  }
+
+  store.leads = (store.leads || []).filter((l) => !deletingIds.has(l.id));
+  return {
+    deleted_ids: leadsToDelete.map((l) => l.id),
+    deleted_files_count: deletedFileIds.size,
+    unlinked_simulations_count: unlinkedSimulationsCount
   };
 }
 
@@ -3643,7 +3775,10 @@ app.get("/api/leads", requireAuth, (req, res) => {
   else if (follow_up === "overdue") list = list.filter((l) => l.follow_up_date && l.follow_up_date < todayIso);
 
   const total = list.length;
-  const items = list.slice((page - 1) * pageSize, page * pageSize).map(serializeLeadForResponse);
+  const protectedSets = isGlobalBranchScope(req.user) ? buildProtectedLeadSets(store) : null;
+  const items = list
+    .slice((page - 1) * pageSize, page * pageSize)
+    .map((l) => serializeLeadForResponse(l, protectedSets));
   res.json({ items, total, page, page_size: pageSize });
 });
 
@@ -3654,6 +3789,12 @@ app.post("/api/leads", requireAuth, requireRoles("super_admin", "admin_ops", "ad
     if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "string") {
       return res.status(400).json({ detail: `Format field '${key}' tidak valid.` });
     }
+  }
+  if (body.name !== undefined && body.name !== null && containsHtmlAngleBrackets(body.name)) {
+    return res.status(400).json({ detail: "Nama nasabah tidak boleh mengandung karakter HTML (< atau >)." });
+  }
+  if (body.city !== undefined && body.city !== null && containsHtmlAngleBrackets(body.city)) {
+    return res.status(400).json({ detail: "Kota / domisili tidak boleh mengandung karakter HTML (< atau >)." });
   }
   const err = validateNonNegativeFields(body, ["pension_salary"]);
   if (err) return res.status(400).json({ detail: err });
@@ -3696,30 +3837,35 @@ app.post("/api/leads", requireAuth, requireRoles("super_admin", "admin_ops", "ad
       : resolveSmForMarketing(store, marketer, body.sales_manager_id || null, body.sales_manager_name || null);
 
   const ageObj = body.birth_date ? computeAgeDetail(body.birth_date) : { years: 65 };
-  const resolvedCity = sanitizeCellValue(body.city || "");
+  const resolvedCity = sanitizePersonOrPlaceName(body.city || "");
+  const cleanName = sanitizePersonOrPlaceName(body.name || "CALON DEBITUR BARU") || "CALON DEBITUR BARU";
+  const cleanNotes = sanitizeCellValue(body.notes || "").replace(/[<>]/g, "").trim();
+  const cleanSource = sanitizeCellValue(body.source || "Input Manual").replace(/[<>]/g, "").trim() || "Input Manual";
+  const cleanNopen = sanitizeCellValue(body.nopen || "").replace(/[<>]/g, "").trim();
+  const cleanNip = sanitizeCellValue(body.nip || body.nopen || "").replace(/[<>]/g, "").trim();
 
   const lead = withTransaction(() => {
     const createdLead = {
       id: `lead-${crypto.randomUUID()}`,
-      name: sanitizeCellValue(body.name || "CALON DEBITUR BARU") || "CALON DEBITUR BARU",
+      name: cleanName,
       phone: contacts.phone,
       mobile_phone: contacts.mobile_phone,
       telephone: contacts.telephone,
-      nopen: sanitizeCellValue(body.nopen || ""),
-      nip: sanitizeCellValue(body.nip || body.nopen || ""),
+      nopen: cleanNopen,
+      nip: cleanNip,
       birth_date: body.birth_date || null,
       age: ageObj.years,
       pension_salary: Number(body.pension_salary || 0),
       city: resolvedCity,
       branch: targetBranch,
-      source: sanitizeCellValue(body.source || "Input Manual") || "Input Manual",
+      source: cleanSource,
       status: "baru",
       follow_up_date: body.follow_up_date || todayWibIso(),
       assigned_to: marketer ? marketer.id : null,
       assigned_name: marketer ? marketer.name : null,
       sales_manager_id: smInfo.sales_manager_id,
       sales_manager_name: smInfo.sales_manager_name,
-      notes: String(body.notes || ""),
+      notes: cleanNotes,
       activities: [],
       documents: [],
       created_at: new Date().toISOString(),
@@ -4398,11 +4544,10 @@ app.post("/api/lead-requests", requireAuth, requireRoles("marketing"), (req, res
 
   const now = new Date().toISOString();
   const yearMonth = yearMonthWibCompact();
-  const seq = String((store.lead_requests?.length || 0) + 1).padStart(4, "0");
-  const requestNo = `REQ-${yearMonth}-${seq}`;
   const smInfo = resolveSmForMarketing(store, req.user);
 
   const createdRequest = withTransaction(() => {
+    const requestNo = nextUniqueDocNo(store.lead_requests, "request_no", "REQ", yearMonth);
     const item = {
       id: `req-${crypto.randomUUID()}`,
       request_no: requestNo,
@@ -4638,6 +4783,92 @@ app.post(
   }
 );
 
+app.post("/api/leads/bulk-delete", requireAuth, requireRoles("super_admin", "admin_ops"), (req, res) => {
+  const store = getStore();
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+  const reasonCheck = validateLeadDeleteReason(body.reason);
+  if (!reasonCheck.ok) {
+    return res.status(400).json({ detail: reasonCheck.error });
+  }
+  if (!Array.isArray(body.lead_ids)) {
+    return res.status(400).json({ detail: "Daftar lead_ids wajib berupa array ID lead (1–100 item)." });
+  }
+  const uniqueIds = Array.from(
+    new Set(body.lead_ids.filter((id) => typeof id === "string" && id.trim()).map((id) => id.trim()))
+  );
+  if (uniqueIds.length < 1 || uniqueIds.length > 100) {
+    return res.status(400).json({ detail: "Jumlah lead untuk penghapusan massal wajib antara 1 hingga 100 item unik." });
+  }
+
+  const protectedSets = buildProtectedLeadSets(store);
+  const deletable = [];
+  const skippedProtected = [];
+  const notFoundIds = [];
+
+  for (const id of uniqueIds) {
+    const lead = (store.leads || []).find((l) => l.id === id);
+    if (!lead) {
+      notFoundIds.push(id);
+      continue;
+    }
+    const prot = getLeadDeleteProtection(lead, protectedSets);
+    if (prot.protected) {
+      skippedProtected.push({
+        id: lead.id,
+        name: lead.name,
+        code: prot.code,
+        detail: prot.detail
+      });
+      continue;
+    }
+    deletable.push(lead);
+  }
+
+  if (deletable.length === 0) {
+    if (skippedProtected.length > 0) {
+      return res.status(409).json({
+        error_code: "LEAD_PROTECTED",
+        detail: "Seluruh lead yang dipilih terproteksi (memiliki pengajuan/klaim/simulasi disetujui atau berstatus proses/berhasil) dan tidak dapat dihapus.",
+        skipped_protected: skippedProtected,
+        not_found_ids: notFoundIds
+      });
+    }
+    return res.status(404).json({
+      detail: "Tidak ada data lead yang ditemukan untuk dihapus.",
+      not_found_ids: notFoundIds
+    });
+  }
+
+  const branchesSummary = Array.from(new Set(deletable.map((l) => l.branch || "-"))).slice(0, 5).join(", ");
+  const sourcesSummary = Array.from(new Set(deletable.map((l) => l.source || "-"))).slice(0, 5).join(", ");
+  const sampleSummary = deletable
+    .slice(0, 5)
+    .map((l) => `${sanitizePersonOrPlaceName(l.name || "-")} [${l.id}]`)
+    .join("; ");
+
+  const outcome = withTransaction(() => {
+    const purged = purgeLeadsInStore(store, deletable);
+    addAuditLog(
+      req.user,
+      "bulk_delete_leads",
+      `${purged.deleted_ids.length} leads`,
+      `Menghapus permanen ${purged.deleted_ids.length} lead (cabang: ${branchesSummary}; sumber: ${sourcesSummary}; file BLOB dihapus: ${purged.deleted_files_count}; simulasi di-unlink: ${purged.unlinked_simulations_count}; dilewati terproteksi: ${skippedProtected.length}). Sampel: ${sampleSummary}. Alasan: ${reasonCheck.value}`,
+      req.ip
+    );
+    return purged;
+  });
+
+  res.json({
+    ok: true,
+    deleted_count: outcome.deleted_ids.length,
+    deleted_ids: outcome.deleted_ids,
+    deleted_files_count: outcome.deleted_files_count,
+    unlinked_simulations_count: outcome.unlinked_simulations_count,
+    skipped_protected: skippedProtected,
+    not_found_ids: notFoundIds
+  });
+});
+
 app.get("/api/leads/:id", requireAuth, (req, res) => {
   const store = getStore();
   const lead = store.leads.find((l) => l.id === req.params.id);
@@ -4648,7 +4879,8 @@ app.get("/api/leads/:id", requireAuth, (req, res) => {
   const simulations = store.simulations.filter(
     (s) => s.lead_id === lead.id && canAccessSimulation(req.user, s, store)
   );
-  res.json({ ...serializeLeadForResponse(lead), simulations });
+  const protectedSets = isGlobalBranchScope(req.user) ? buildProtectedLeadSets(store) : null;
+  res.json({ ...serializeLeadForResponse(lead, protectedSets), simulations });
 });
 
 app.patch("/api/leads/:id", requireAuth, (req, res) => {
@@ -4667,6 +4899,12 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
     if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "string") {
       return res.status(400).json({ detail: `Format field '${key}' tidak valid (harus berupa teks).` });
     }
+  }
+  if (body.name !== undefined && body.name !== null && containsHtmlAngleBrackets(body.name)) {
+    return res.status(400).json({ detail: "Nama nasabah tidak boleh mengandung karakter HTML (< atau >)." });
+  }
+  if (body.city !== undefined && body.city !== null && containsHtmlAngleBrackets(body.city)) {
+    return res.status(400).json({ detail: "Kota / domisili tidak boleh mengandung karakter HTML (< atau >)." });
   }
   if (
     body.pension_salary !== undefined &&
@@ -4728,8 +4966,13 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
           lead.pension_salary = Number(body.pension_salary);
         } else if (key === "branch") {
           lead.branch = normalizeBranch(body.branch);
+        } else if (key === "name") {
+          const sanitizedName = sanitizePersonOrPlaceName(body.name || "");
+          if (sanitizedName) lead.name = sanitizedName;
         } else if (key === "city") {
-          lead.city = sanitizeCellValue(body.city || "");
+          lead.city = sanitizePersonOrPlaceName(body.city || "");
+        } else if (key === "notes" || key === "source" || key === "nopen" || key === "nip") {
+          lead[key] = sanitizeCellValue(body[key] || "").replace(/[<>]/g, "").trim();
         } else if (key === "assigned_to") {
           const m = body.assigned_to ? store.users.find((u) => u.id === body.assigned_to) : null;
           lead.assigned_to = m ? m.id : null;
@@ -4787,7 +5030,59 @@ app.patch("/api/leads/:id", requireAuth, (req, res) => {
     lead.updated_at = new Date().toISOString();
     addAuditLog(req.user, "update_lead", lead.name, `Memperbarui data/status lead menjadi ${lead.status}`, req.ip);
   });
-  res.json(serializeLeadForResponse(lead));
+  const protectedSets = isGlobalBranchScope(req.user) ? buildProtectedLeadSets(store) : null;
+  res.json(serializeLeadForResponse(lead, protectedSets));
+});
+
+app.delete("/api/leads/:id", requireAuth, requireRoles("super_admin", "admin_ops"), (req, res) => {
+  const store = getStore();
+  const rawReason = req.body?.reason !== undefined ? req.body.reason : req.query?.reason;
+  const reasonCheck = validateLeadDeleteReason(rawReason);
+  if (!reasonCheck.ok) {
+    return res.status(400).json({ detail: reasonCheck.error });
+  }
+
+  const lead = (store.leads || []).find((l) => l.id === req.params.id);
+  if (!lead) {
+    return res.status(404).json({ detail: "Leads tidak ditemukan" });
+  }
+
+  const protectedSets = buildProtectedLeadSets(store);
+  const prot = getLeadDeleteProtection(lead, protectedSets);
+  if (prot.protected) {
+    return res.status(409).json({
+      error_code: "LEAD_PROTECTED",
+      protection_code: prot.code,
+      detail: prot.detail
+    });
+  }
+
+  const snapshot = {
+    id: lead.id,
+    name: sanitizePersonOrPlaceName(lead.name || "-"),
+    branch: lead.branch || "-",
+    source: lead.source || "-",
+    status: lead.status || "-"
+  };
+
+  const outcome = withTransaction(() => {
+    const purged = purgeLeadsInStore(store, [lead]);
+    addAuditLog(
+      req.user,
+      "delete_lead",
+      snapshot.id,
+      `Menghapus permanen lead ${snapshot.name} [${snapshot.id}] (cabang: ${snapshot.branch}; sumber: ${snapshot.source}; status: ${snapshot.status}; file BLOB dihapus: ${purged.deleted_files_count}; simulasi di-unlink: ${purged.unlinked_simulations_count}). Alasan: ${reasonCheck.value}`,
+      req.ip
+    );
+    return purged;
+  });
+
+  res.json({
+    ok: true,
+    deleted_id: snapshot.id,
+    deleted_files_count: outcome.deleted_files_count,
+    unlinked_simulations_count: outcome.unlinked_simulations_count
+  });
 });
 
 app.post("/api/leads/:id/activities", requireAuth, (req, res) => {
@@ -4805,8 +5100,8 @@ app.post("/api/leads/:id/activities", requireAuth, (req, res) => {
   const act = withTransaction(() => {
     const createdAct = {
       id: `act-${crypto.randomUUID()}`,
-      type: String(req.body?.type || "catatan"),
-      note: String(req.body?.note || ""),
+      type: sanitizeCellValue(req.body?.type || "catatan").replace(/[<>]/g, "").trim() || "catatan",
+      note: sanitizeCellValue(req.body?.note || "").replace(/[<>]/g, "").trim(),
       user_name: req.user.name,
       created_at: new Date().toISOString()
     };
@@ -5457,11 +5752,11 @@ app.post("/api/applications/draft", requireAuth, requireRoles("marketing", "sale
       lead.updated_at = nowIso;
     }
 
-    const seq = String(store.applications.length + 1).padStart(4, "0");
     const ym = yearMonthWibCompact();
+    const nextDraftAppNo = nextUniqueDocNo(store.applications, "app_no", "APP", ym);
     const appObj = {
       id: `app-${crypto.randomUUID()}`,
-      app_no: `APP-${ym}-${seq}`,
+      app_no: nextDraftAppNo,
       sim_id: null,
       lead_id: lead.id,
       lead_name: lead.name,
@@ -6199,8 +6494,8 @@ app.post("/api/claims", requireAuth, upload.single("file"), (req, res) => {
 
   const isFixed = Boolean(["super_admin", "admin_ops"].includes(req.user.role) && req.body?.amount !== undefined && req.body?.amount !== null && String(req.body.amount).trim() !== "");
   const claim = withTransaction(() => {
-    const seq = String(store.claims.length + 1).padStart(4, "0");
     const ym = yearMonthWibCompact();
+    const nextClaimNo = nextUniqueDocNo(store.claims, "claim_no", "CLM", ym);
     const claimId = `clm-${crypto.randomUUID()}`;
     let bookingFileId = null;
     if (req.file) {
@@ -6210,7 +6505,7 @@ app.post("/api/claims", requireAuth, upload.single("file"), (req, res) => {
 
     const createdClaim = {
       id: claimId,
-      claim_no: `CLM-${ym}-${seq}`,
+      claim_no: nextClaimNo,
       application_id: appItem.id,
       app_no: appItem.app_no,
       lead_name: appItem.lead_name,

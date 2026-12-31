@@ -541,3 +541,24 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
 - **E2E Browser Smoke (`node ops/browser-smoke.mjs`):** **BROWSER PASSED** (`exit 0`, data sintetis).
 - **Guard Statis Frontend & PWA (`wave3-p1-security-rbac-uupdp-20261124.test.mjs`) & Suite Regresi Backend Penuh (`npm --prefix backend test`):** **10/10** & **121/121 LULUS** (`0` gagal).
 - **Status VPS Hostinger:** Belum dideploy dari mesin lokal; serah-terima teknis disiapkan untuk AI Agent VPS Hostinger via `lp-release` setelah GitHub Actions `validate.yml` (`event: push`) lulus dan menerbitkan artifact `runtime-release-<SHA>`.
+
+
+---
+
+## 20. Rilis Safe Lead Purge, Hardening Input, Keamanan Dependensi & Landing Page Edisi Tahun Baru 2027 (31 Desember 2026 — Branch `fix/leads-purge-sanitization-20261231`)
+
+**Basis Kode:** Dibangun di atas `a21cdb347b3fa75e249f7f9f697c889374fc491c` (`feat(seo)` 20 rute SSG). Tidak mengubah skrip `ops/` root-owned dan kontrak data `lp-production-20261109-v1` tetap terjaga.
+
+### A. Lingkup Perubahan
+1. **`FEAT-LP-01` Safe Lead Delete & Bulk Purge:** `DELETE /api/leads/:id` dan `POST /api/leads/bulk-delete` khusus `super_admin` & `admin_ops`, alasan wajib 5–240 karakter, proteksi `HTTP 409 LEAD_PROTECTED` (`buildProtectedLeadSets` + status `proses`/`berhasil`), transaksi atomik (hapus BLOB eksklusif `uploaded_files`, `sim.lead_id = null`, `allocated_count` dipertahankan, audit log), serta dialog `DeleteLeadsDialog.jsx` di `Leads.jsx` & `LeadDetailSheet.jsx`.
+2. **`BUG-LP-02` & `BUG-LP-03`:** Sanitasi karakter kontrol ASCII & formula CSV multiline (`lead-import-parser.js`), penolakan `< >` (`HTTP 400`) pada `name`/`city` di endpoint langsung, serta `pdp_consent_version: "UU-PDP-2026-v1"` pada `GET /api/public/config` yang disinkronkan di `landing/src/App.jsx`.
+3. **`SEC-LP-04` & Kesiapan 2027:** `axios@1.22.0`, `react-router-dom@7.18.8`, patch `semver` (`npm audit --omit=dev` = `0` di `backend/`, `frontend/`, `landing/`); tanggal lokal WIB bebas pergeseran UTC (`Progress.jsx`, `bsiPensiunSimas.js`, `lead-import-parser.js`); generator nomor dokumen anti-bentrok `nextUniqueDocNo()` (`DRF-`, `SIM-`, `APP-`, `REQ-`, `CLM-`).
+4. **Landing Page (`landing/`):** Pemulihan Gerbang Logo Terbelah (*Tirai Fajar 2027*) SSR-safe, panggung tengah 1 layar bebas *ghosting* (1 elemen `<img>`), ornamen & animasi Tahun Baru (kembang api garis halus, pita, kilau `2027`) yang dikendalikan sakelar `SEASONAL_THEME_2027`, sapaan suara `voice-welcome-2027.mp3` tersinkron per kalimat, co-branding `logo-pt-ken.png`, kontras WCAG AA `#046C4E`, dan perbaikan konflik `popstate` tombol *Back* dari rute SEO. Rekaman `Demo-Peni-dengan-musik` **ditunda** ke proyek berikutnya.
+
+### B. Bukti Verifikasi Lokal (31 Desember 2026)
+- `npm --prefix backend test`: **123/123 LULUS** (waktu nyata & simulasi `2027-01-01 00:05 WIB`, `TZ=UTC`).
+- `backend/tests/security-and-api.test.mjs` (sandbox disposable): **LULUS 5/5**.
+- `node ops/browser-smoke.mjs --system-chromium`: **BROWSER PASSED**.
+- Build `frontend/` (2618 modul) & `landing/` (1583 modul + 20 rute SSG + `404.html` + `sitemap.xml`): **LULUS**.
+- Audit Playwright 4 layar (`1366×640`, `1440×900`, `1024×768`, `390×844`): `0` gagal kontras, `0` overflow, `0` gambar rusak, `0` error hidrasi.
+- **Status VPS Hostinger:** Belum dideploy dari mesin lokal; arahan `lp-release` diserahkan ke Tim AI DevOps setelah GitHub Actions `validate.yml` (`event: push`) lulus.

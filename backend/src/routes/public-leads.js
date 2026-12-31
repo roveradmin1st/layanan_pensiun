@@ -10,7 +10,12 @@ import express from "express";
 import crypto from "node:crypto";
 import { withTransaction, addPublicAuditLog } from "../db/database.js";
 import { normalizeBranch, resolveBranchFromCityOrText } from "../config/branches.js";
-import { parsePhone, sanitizeCellValue } from "../utils/lead-import-parser.js";
+import {
+  containsHtmlAngleBrackets,
+  parsePhone,
+  sanitizeCellValue,
+  sanitizePersonOrPlaceName
+} from "../utils/lead-import-parser.js";
 import { todayWibIso } from "../utils/time-wib.js";
 import { normalizeClientIp } from "../security/login-limiter.js";
 import {
@@ -187,7 +192,10 @@ export function createPublicLeadsRouter({
       if (typeof body.name !== "string") {
         return res.status(400).json({ detail: "Nama lengkap wajib diisi (3–120 karakter)." });
       }
-      const cleanName = sanitizeCellValue(body.name);
+      if (containsHtmlAngleBrackets(body.name)) {
+        return res.status(400).json({ detail: "Nama lengkap tidak boleh mengandung karakter HTML (< atau >)." });
+      }
+      const cleanName = sanitizePersonOrPlaceName(body.name);
       if (cleanName.length < 3 || cleanName.length > 120) {
         return res.status(400).json({ detail: "Nama lengkap wajib terdiri dari 3 hingga 120 karakter." });
       }
@@ -205,7 +213,10 @@ export function createPublicLeadsRouter({
       if (typeof body.city !== "string") {
         return res.status(400).json({ detail: "Kota / domisili wajib diisi (2–80 karakter)." });
       }
-      const cleanCity = sanitizeCellValue(body.city);
+      if (containsHtmlAngleBrackets(body.city)) {
+        return res.status(400).json({ detail: "Kota / domisili tidak boleh mengandung karakter HTML (< atau >)." });
+      }
+      const cleanCity = sanitizePersonOrPlaceName(body.city);
       if (cleanCity.length < 2 || cleanCity.length > 80) {
         return res.status(400).json({ detail: "Kota / domisili wajib terdiri dari 2 hingga 80 karakter." });
       }
@@ -265,7 +276,7 @@ export function createPublicLeadsRouter({
         if (typeof body.notes !== "string" || body.notes.length > 500) {
           return res.status(400).json({ detail: "Catatan tambahan maksimal 500 karakter." });
         }
-        cleanNotes = sanitizeCellValue(body.notes);
+        cleanNotes = sanitizeCellValue(body.notes).replace(/[<>]/g, "").trim();
         if (cleanNotes.length > 500) {
           return res.status(400).json({ detail: "Catatan tambahan maksimal 500 karakter." });
         }

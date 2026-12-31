@@ -61,6 +61,13 @@ export const LOAN_GOALS = [
   }
 ];
 
+export const SEASONAL_THEME_2027 = {
+  enabled: true,
+  year: "2027",
+  editionLabel: "Edisi Tahun Baru 2027",
+  gateGreetingLabel: "Selamat Tahun Baru 2027"
+};
+
 export const MASCOT_INTENT_MENUS = [
   {
     id: "pinjam-baru",
@@ -94,7 +101,7 @@ export const MASCOT_INTENT_MENUS = [
     plafond: 150_000_000,
     tenorYears: 10,
     tint: "#FEF4E6",
-    accent: "#D97706"
+    accent: "#8C621C"
   },
   {
     id: "prapensiun",
@@ -111,7 +118,7 @@ export const MASCOT_INTENT_MENUS = [
     plafond: 120_000_000,
     tenorYears: 10,
     tint: "#E8F7F2",
-    accent: "#078D67"
+    accent: "#046C4E"
   },
   {
     id: "cek-cabang",
@@ -128,33 +135,48 @@ export const MASCOT_INTENT_MENUS = [
     plafond: 75_000_000,
     tenorYears: 6,
     tint: "#EDF2FB",
-    accent: "#17223B"
+    accent: "#152038"
   }
 ];
 
 export const GAME_INTRO_CONFIG = {
-  titleHeadline: "Selamat Datang di Layanan Pensiunan",
+  titleHeadline: "Selamat Tahun Baru 2027 di Layanan Pensiunan",
   titleSub: "Pendamping rencana pembiayaan pensiun dan prapensiun Bapak/Ibu.",
   startCta: "Ketuk untuk Mulai",
   tapHint: "Dengar sapaan panduan",
   speakerName: "Layanan Pensiunan",
   poseGreeting: "/brand/mascot-intro-salam.webp",
   posePointing: "/brand/mascot-intro-point.webp",
-  voiceSrc: "/brand/voice-welcome.mp3",
+  voiceSrc: SEASONAL_THEME_2027.enabled
+    ? "/brand/voice-welcome-2027.mp3"
+    : "/brand/voice-welcome.mp3",
   voiceClips: {
-    welcome: "/brand/voice-welcome.mp3",
+    welcome: SEASONAL_THEME_2027.enabled
+      ? "/brand/voice-welcome-2027.mp3"
+      : "/brand/voice-welcome.mp3",
     profile: "/brand/voice-profile.mp3",
     loan: "/brand/voice-guide.mp3",
     branch: "/brand/voice-branch.mp3",
     salam: "/brand/voice-salam.mp3"
   },
-  fallbackCharsPerSecond: 16,
-  // Sinkron dengan rekaman natural voice-welcome.mp3 (~6 detik)
-  dialogPages: [
-    "Halo Bapak dan Ibu, selamat datang di Layanan Pensiunan.",
-    "Silakan pilih keperluan di bawah ini, saya bantu pelan-pelan ya."
-  ],
-  choicePrompt: "Keperluan apa yang bisa saya bantu hari ini?"
+  fallbackCharsPerSecond: 12.5,
+  fallbackDurationSeconds: SEASONAL_THEME_2027.enabled ? 14.8 : 9.8,
+  // Cap waktu sinkron milidetik dengan voice-welcome-2027.mp3 (0.0s -> 5.62s -> 9.20s -> 14.73s)
+  dialogPages: SEASONAL_THEME_2027.enabled
+    ? [
+        { text: "Selamat Tahun Baru 2027, Bapak dan Ibu.", start: 0, end: 0.38 },
+        { text: "Selamat datang di Layanan Pensiunan.", start: 0.38, end: 0.625 },
+        {
+          text: "Silakan pilih keperluan di bawah ini, saya bantu pelan-pelan ya.",
+          start: 0.625,
+          end: 1
+        }
+      ]
+    : [
+        "Halo Bapak dan Ibu, selamat datang di Layanan Pensiunan.",
+        "Silakan pilih keperluan di bawah ini, saya bantu pelan-pelan ya."
+      ],
+  choicePrompt: "Selamat Tahun Baru 2027, Bapak/Ibu. Keperluan apa yang bisa saya bantu hari ini?"
 };
 
 export const SITE_CONTENT = {
@@ -163,7 +185,8 @@ export const SITE_CONTENT = {
     tagline: "Solusi Kredit Pensiun",
     logoHorizontal: "/brand/layanan-pensiunan-logo-horizontal.webp",
     logoVertical: "/brand/layanan-pensiunan-logo-vertical.webp",
-    logoSilhouette: "/brand/logo-mark-silhouette.png"
+    logoSilhouette: "/brand/logo-mark-silhouette.png",
+    logoPtKen: "/brand/logo-pt-ken.png"
   },
 
   companyProfile: {

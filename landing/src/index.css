@@ -40,18 +40,23 @@
 }
 
 /* ============================================================================
-   LAYANAN PENSIUNAN — SISTEM DESAIN HALAMAN PUBLIK
-   Palet resmi: #351080 (Indigo), #078D67 (Emerald), #17223B (Deep Navy),
-   di atas kanvas hangat #F6F5F2 & #FFFFFF.
+   LAYANAN PENSIUNAN — SISTEM DESAIN HALAMAN PUBLIK (EDISI FAJAR BARU 2027)
+   Palet material: #F7F5F0 (Warm Alabaster), #FBF2DF (Morning Dawn),
+   #152038 (Deep Ink), #351080 (Indigo), #046C4E (Emerald WCAG AA),
+   #B68938 / #8C621C (Champagne Brass).
    ============================================================================ */
 
 :root {
   --lp-purple: #351080;
-  --lp-royal: #5720b8;
-  --lp-green: #078d67;
+  --lp-royal: #290c66;
+  --lp-green: #046c4e;
   --lp-orange: #f28a19;
-  --lp-navy: #17223b;
-  --lp-canvas: #f6f5f2;
+  --lp-navy: #152038;
+  --lp-canvas: #f7f5f0;
+  --lp-stone: #efece4;
+  --lp-dawn: #fbf2df;
+  --lp-brass: #b68938;
+  --lp-brass-text: #8c621c;
 }
 
 html {
@@ -64,11 +69,218 @@ html {
 
 body {
   background-color: var(--lp-canvas);
-  color: #17223b;
+  color: #152038;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   max-width: 100%;
+}
+
+/* Sapuan cahaya fajar pagi 2027 — hangat, simetris di belakang panggung Peni */
+.lp-dawn-canvas {
+  background:
+    radial-gradient(
+      54% 58% at 50% 24%,
+      rgba(251, 242, 223, 0.92) 0%,
+      rgba(251, 242, 223, 0.36) 52%,
+      rgba(247, 245, 240, 0) 80%
+    ),
+    #f7f5f0;
+}
+
+@keyframes lpOrnamentTwinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92) rotate(0deg);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.16) rotate(12deg);
+  }
+}
+
+.lp-ornament-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpOrnamentTwinkle 4.2s ease-in-out infinite;
+}
+
+/* Kembang api garis halus (architectural starburst) di langit kiri & kanan atas */
+@keyframes lpFireworkRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.18);
+  }
+  20% {
+    opacity: 0.85;
+  }
+  62% {
+    opacity: 0.45;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+@keyframes lpFireworkRays {
+  0% {
+    opacity: 0;
+    transform: scale(0.25) rotate(-8deg);
+  }
+  24% {
+    opacity: 0.92;
+    transform: scale(1) rotate(0deg);
+  }
+  68% {
+    opacity: 0.52;
+    transform: scale(1.08) rotate(5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18) rotate(8deg);
+  }
+}
+
+.lp-fw-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpFireworkRing 4.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.lp-fw-rays {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpFireworkRays 4.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Pita & kilau kertas Tahun Baru 2027 melayang lembut di pinggir layar */
+@keyframes lpConfettiDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) rotate(0deg);
+  }
+  14% {
+    opacity: 0.82;
+  }
+  50% {
+    transform: translate3d(14px, 110px, 0) rotate(130deg);
+  }
+  84% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-10px, 245px, 0) rotate(260deg);
+  }
+}
+
+.lp-confetti-piece {
+  animation: lpConfettiDrift 7.6s linear infinite;
+  will-change: transform, opacity;
+}
+
+/* Kilau fajar halus melintasi numeral arsitektural "2027" */
+@keyframes lpYearShimmer {
+  0%,
+  100% {
+    background-position: 120% 50%;
+  }
+  50% {
+    background-position: -20% 50%;
+  }
+}
+
+.lp-year-shimmer {
+  background-image: linear-gradient(
+    108deg,
+    rgba(182, 137, 56, 0.22) 22%,
+    rgba(224, 178, 84, 0.50) 48%,
+    rgba(182, 137, 56, 0.22) 74%
+  );
+  background-size: 230% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    lpYearSettle 0.95s cubic-bezier(0.22, 1, 0.36, 1) both,
+    lpYearShimmer 6.5s ease-in-out 1s infinite;
+}
+
+.lp-dawn-halo {
+  background: radial-gradient(
+    circle,
+    rgba(251, 242, 223, 0.84) 0%,
+    rgba(251, 242, 223, 0.24) 55%,
+    rgba(251, 242, 223, 0) 76%
+  );
+}
+
+.lp-brass-divider-line {
+  background: linear-gradient(
+    90deg,
+    rgba(182, 137, 56, 0.14) 0%,
+    rgba(182, 137, 56, 0.65) 50%,
+    rgba(182, 137, 56, 0.14) 100%
+  );
+}
+
+/* Koreografi Tahun Baru 2027 (GPU-only, 60fps, sopan di mata lansia) */
+@keyframes lpYearSettle {
+  from {
+    opacity: 0;
+    letter-spacing: 0.08em;
+    transform: translate3d(-50%, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.04em;
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.lp-year-settle {
+  animation: lpYearSettle 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lpBrassRuleGrow {
+  from {
+    transform: scaleX(0);
+    opacity: 0.3;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.lp-brass-rule-grow {
+  transform-origin: left center;
+  animation: lpBrassRuleGrow 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+@keyframes lpGoldMoteDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.lp-gold-mote {
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(212, 168, 78, 0.85) 0%,
+    rgba(182, 137, 56, 0.25) 70%,
+    rgba(182, 137, 56, 0) 100%
+  );
+  animation: lpGoldMoteDrift 11s ease-in-out infinite;
+  will-change: transform;
 }
 
 h1,
@@ -129,7 +341,7 @@ input[type="range"].lp-slider::-webkit-slider-thumb {
 
 input[type="range"].lp-slider::-webkit-slider-thumb:hover {
   transform: scale(1.1);
-  background: #5720b8;
+  background: #290c66;
 }
 
 input[type="range"].lp-slider::-moz-range-thumb {
@@ -285,10 +497,24 @@ input[type="range"].lp-slider::-moz-range-thumb {
   .lp-fade-in,
   .lp-intro-dialog-up,
   .lp-intro-choice,
+  .lp-year-settle,
+  .lp-year-shimmer,
+  .lp-brass-rule-grow,
+  .lp-gold-mote,
+  .lp-ornament-sparkle,
+  .lp-fw-ring,
+  .lp-fw-rays,
+  .lp-confetti-piece,
   .lp-map-ripple,
   .lp-map-arc-draw,
   .lp-map-pin-pop {
     animation: none !important;
+  }
+  .lp-gold-mote,
+  .lp-confetti-piece,
+  .lp-fw-ring,
+  .lp-fw-rays {
+    display: none !important;
   }
   .lp-welcome-gate-panel,
   .lp-welcome-mascot-reveal,

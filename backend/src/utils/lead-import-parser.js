@@ -9,6 +9,7 @@
 import zlib from "node:zlib";
 import { computeAgeDetail } from "../engines/calc-engine.js";
 import { normalizeBranch, resolveBranchFromCityOrText, inferCityFromLeadContext } from "../config/branches.js";
+import { todayWibIso } from "./time-wib.js";
 
 const MAX_DECOMPRESSED_XML_BYTES = 16 * 1024 * 1024; // 16 MB max per single XML entry
 const MAX_TOTAL_DECOMPRESSED_BYTES = 32 * 1024 * 1024; // 32 MB max total accumulated bytes
@@ -18,16 +19,41 @@ const MAX_COLUMNS = 256; // max cell column index (0..256)
 const MAX_IMPORT_ROWS = 10000;
 
 /**
- * Sanitasi string sel dari serangan CSV / Formula Injection
+ * Sanitasi string sel dari serangan CSV / Formula Injection (termasuk multiline)
+ * dan karakter kontrol ASCII non-cetak.
  */
 export function sanitizeCellValue(val) {
   if (val == null) return "";
-  let s = String(val).trim();
-  // Strip formula prefixes if present (=, +, -, @, \t, \r)
-  if (/^[=+\-@\t\r]/.test(s)) {
-    s = s.replace(/^[=+\-@\t\r]+/, "").trim();
+  let s = String(val)
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    .trim();
+  // Strip formula prefixes if present (=, +, -, @, \t, \r, |)
+  if (/^[=+\-@\t\r|]/.test(s)) {
+    s = s.replace(/^[=+\-@\t\r|]+/, "").trim();
   }
+  // Cegah injeksi formula CSV pada baris ke-2 dst. di dalam sel multiline
+  s = s.replace(/([\r\n]+)\s*[=+\-@|]+/g, "$1");
   return s;
+}
+
+/**
+ * Deteksi kurung sudut HTML (< atau >) tanpa menolak tanda baca sah nama Indonesia
+ * (apostrof ', titik ., koma ,, kurung (), garis miring /, tanda hubung -).
+ */
+export function containsHtmlAngleBrackets(val) {
+  if (val == null) return false;
+  return /[<>]/.test(String(val));
+}
+
+/**
+ * Sanitasi nama orang atau tempat: bersihkan kontrol ASCII, formula CSV, dan kurung sudut HTML
+ * sambil mempertahankan tanda baca sah nama pensiunan & wilayah Indonesia.
+ */
+export function sanitizePersonOrPlaceName(val) {
+  return sanitizeCellValue(val)
+    .replace(/[<>]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 /**
@@ -356,7 +382,8 @@ export function parseBirthAndAge(rawBirth, rawAge, nip = "") {
   }
 
   if (!birthIso && age != null) {
-    const estYear = new Date().getFullYear() - age;
+    const currentWibYear = Number(todayWibIso().slice(0, 4)) || new Date().getFullYear();
+    const estYear = currentWibYear - age;
     birthIso = `${estYear}-01-01`;
   }
 
@@ -999,7 +1026,7 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
         if (!row || !row.length) continue;
 
         const rawName = colMap.name !== -1 ? row[colMap.name] : null;
-        const name = sanitizeCellValue(rawName);
+        const name = sanitizePersonOrPlaceName(rawName);
         if (!name) continue;
 
         // Lewati baris ringkasan / angka di kolom nama
@@ -1043,8 +1070,8 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
           nip
         );
 
-        const rawCityVal = sanitizeCellValue(colMap.city !== -1 ? row[colMap.city] : "");
-        const branchHint = sanitizeCellValue(colMap.branch !== -1 ? row[colMap.branch] : "");
+        const rawCityVal = sanitizePersonOrPlaceName(colMap.city !== -1 ? row[colMap.city] : "");
+        const branchHint = sanitizePersonOrPlaceName(colMap.branch !== -1 ? row[colMap.branch] : "");
         const city = inferCityFromLeadContext(rawCityVal, branchHint, sheetDef.name);
         const rawSource = colMap.source !== -1 ? row[colMap.source] : "";
         const source = sanitizeCellValue(rawSource) || sheetDef.name;
@@ -1096,7 +1123,7 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
       if (!row || !row.length) continue;
 
       const rawName = colMap.name !== -1 ? row[colMap.name] : null;
-      const name = sanitizeCellValue(rawName);
+      const name = sanitizePersonOrPlaceName(rawName);
       if (!name) continue;
 
       const rawMobile = colMap.mobile_phone !== -1 ? row[colMap.mobile_phone] : null;
@@ -1135,8 +1162,8 @@ export function parseImportFile(buffer, originalName = "", options = {}) {
         nip
       );
 
-      const rawCityVal = sanitizeCellValue(colMap.city !== -1 ? row[colMap.city] : "");
-      const branchHint = sanitizeCellValue(colMap.branch !== -1 ? row[colMap.branch] : "");
+      const rawCityVal = sanitizePersonOrPlaceName(colMap.city !== -1 ? row[colMap.city] : "");
+      const branchHint = sanitizePersonOrPlaceName(colMap.branch !== -1 ? row[colMap.branch] : "");
       const city = inferCityFromLeadContext(rawCityVal, branchHint, "");
       const source = sanitizeCellValue(colMap.source !== -1 ? row[colMap.source] : "") || "Impor Database";
       const salesManagerHint = sanitizeCellValue(colMap.sales_manager !== -1 ? row[colMap.sales_manager] : "");

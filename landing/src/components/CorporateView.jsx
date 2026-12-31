@@ -6,12 +6,12 @@ import IndonesiaBranchMap from "./IndonesiaBranchMap.jsx";
 import { SeoComparisonTable } from "./SeoRouteView.jsx";
 
 /**
- * HALAMAN KORPORAT EDITORIAL PENUH (Full-Page Institutional View — Anti-AI-Slop)
+ * HALAMAN KORPORAT EDITORIAL PENUH (Full-Page Institutional View — Anti-AI-Slop 2027)
  * Ritme visual berwibawa khas institusi keuangan nasional:
- *  1. Split Hero Editorial + Foto Dokumentasi Konsultasi Tatap Muka & Info Kantor Resmi (#corp-profil)
+ *  1. Split Hero Editorial PT KEN + Potret Peni dalam Bingkai Batu Hangat #EFECE6 (#corp-profil)
  *  2. Pita Kontras Biru Dongker Institusi (#17223B) untuk 3 Standar Anti-Penipuan + Batas Kewenangan Resmi
  *  3. Identitas PT Kolaborasi Ekosistem Nusantara (KEN), Visi, Nilai PRIMA, & Cara Kerja Connect–Grow
- *  4. 4 Kartu Segmen Sejajar + Eksplorator Interaktif 7 Kantor Wilayah (tanpa lubang orphan)
+ *  4. 4 Kartu Segmen Sejajar + Eksplorator Interaktif 7 Kantor Wilayah
  *  5. 6 Tahap Pendampingan Resmi Layanan Pensiunan (grid 3x2 seimbang)
  *  6. Bagian Edukasi Bergaya Majalah Editorial (#corp-edukasi) & FAQ 2-Kolom Terpisah
  *  7. Bagian Karir & Pembinaan Jaringan (#corp-karir) serta Mitra, Portofolio & Investasi (#corp-mitra)
@@ -19,17 +19,9 @@ import { SeoComparisonTable } from "./SeoRouteView.jsx";
 
 const NAV_TABS = [
   { id: "profil", label: "Profil Perusahaan" },
-  { id: "edukasi", label: "Edukasi" },
+  { id: "edukasi", label: "Panduan" },
   { id: "karir", label: "Karir" },
   { id: "mitra", label: "Mitra" }
-];
-
-const SEGMENT_ACCENTS = ["#351080", "#078D67", "#17223B", "#D97706"];
-
-const STANDARD_BORDER_CLASSES = [
-  "border-t-2 border-[#34D399]",
-  "border-t-2 border-[#A78BFA]",
-  "border-t-2 border-[#F59E0B]"
 ];
 
 function normalizeSectionId(raw) {
@@ -185,10 +177,12 @@ export default function CorporateView({
     }
   };
 
+  const copyrightYearLabel = "2026–2027";
+
   return (
     <div
       data-testid="corporate-view"
-      className="lp-fade-in min-h-screen bg-[#F6F5F2] text-[#17223B]"
+      className="lp-fade-in min-h-screen bg-[#F7F5F0] text-[#152038]"
     >
       {/* ====================================================================
           HEADER KORPORAT INSTITUSIONAL & STICKY
@@ -198,13 +192,19 @@ export default function CorporateView({
           <button
             type="button"
             onClick={onBackToCompanion}
-            className="focus:outline-none"
+            className="inline-flex items-center gap-2.5 focus:outline-none"
             aria-label="Kembali ke Pendamping Layanan Pensiunan"
           >
             <img
               src={SITE_CONTENT.brand.logoHorizontal}
               alt="Layanan Pensiunan"
               className="h-8 w-auto object-contain sm:h-9"
+            />
+            <span className="hidden h-5 w-px bg-[#17223B]/15 sm:inline-block" aria-hidden="true" />
+            <img
+              src={SITE_CONTENT.brand.logoPtKen}
+              alt="PT Kolaborasi Ekosistem Nusantara"
+              className="hidden h-7 w-auto object-contain sm:block"
             />
           </button>
 
@@ -218,7 +218,7 @@ export default function CorporateView({
                 className={`border-b-2 py-1 transition-colors ${
                   activeSection === t.id
                     ? "border-[#351080] text-[#351080]"
-                    : "border-transparent text-[#17223B]/70 hover:text-[#17223B]"
+                    : "border-transparent text-[#17223B]/75 hover:text-[#17223B]"
                 }`}
               >
                 {t.label}
@@ -230,7 +230,7 @@ export default function CorporateView({
             type="button"
             onClick={onBackToCompanion}
             data-testid="close-company-profile-btn"
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#351080] px-4 text-[13px] font-bold text-white transition-colors hover:bg-[#5720B8] sm:px-5"
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#351080] px-4 text-[13px] font-bold text-white transition-colors hover:bg-[#290C66] sm:px-5"
           >
             <ArrowLeft className="h-4 w-4" />
             <span className="hidden sm:inline">Kembali ke Pendamping</span>
@@ -248,7 +248,7 @@ export default function CorporateView({
               className={`rounded-lg py-1.5 text-center text-[12px] font-bold transition-colors ${
                 activeSection === t.id
                   ? "bg-[#351080] text-white"
-                  : "bg-white text-[#17223B]/75 lp-ring"
+                  : "bg-white text-[#17223B]/80 lp-ring"
               }`}
             >
               {t.id === "profil" ? "Profil" : t.label}
@@ -258,76 +258,103 @@ export default function CorporateView({
       </header>
 
       {/* ====================================================================
-          BAGIAN 1: HERO JARGON FLAGSHIP PT KEN & MASKOT PENI (TANPA AI SLOP)
+          BAGIAN 1: HERO RESMI PT KEN & PENI (BAHASA INDONESIA JERNIH — 2027)
           ==================================================================== */}
       <section id="corp-profil" className="scroll-mt-24 py-12 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* Kiri: Hanya Jargon Utama Flagship Business PT KEN */}
+            {/* Kiri: Identitas Resmi PT KEN & Penawaran Utama */}
             <div className="lg:col-span-7">
-              <div className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#078D67]">
-                PT Kolaborasi Ekosistem Nusantara (KEN)
+              <div className="flex flex-wrap items-center gap-4">
+                <img
+                  src={SITE_CONTENT.brand.logoPtKen}
+                  alt="PT Kolaborasi Ekosistem Nusantara (KEN)"
+                  data-testid="corp-pt-ken-logo"
+                  className="h-12 w-auto object-contain object-left sm:h-14"
+                  draggable={false}
+                />
+                <div className="inline-flex items-center gap-2.5 text-[13px] font-semibold text-[#8C621C]">
+                  <span className="inline-block h-[1.5px] w-6 bg-[#B68938]" aria-hidden="true" />
+                  <span>Awal Tahun 2027 · 7 Kanwil &amp; 29 Kota Cabang</span>
+                </div>
               </div>
 
               <h1
                 data-testid="corp-flagship-jargon"
-                className="mt-3.5 font-display text-[30px] font-extrabold leading-[1.16] tracking-[-0.025em] text-[#17223B] sm:text-[42px] lg:text-[48px]"
+                className="mt-5 font-display text-[30px] font-extrabold leading-[1.16] tracking-[-0.025em] text-[#152038] sm:text-[38px] lg:text-[42px]"
               >
-                <span className="text-[#351080]">LAYANAN PENSIUNAN</span>{" "}
-                <span className="font-semibold text-[#17223B]/80">
-                  — Unit Utama
-                </span>{" "}
-                <span className="mt-1 block text-[#17223B]">
-                  PT KOLABORASI EKOSISTEM NUSANTARA (KEN)
-                </span>
+                Layanan Pembiayaan Pensiun Resmi PT Kolaborasi Ekosistem Nusantara
               </h1>
 
-              <div className="mt-6 h-[3px] w-16 bg-[#351080]" />
+              <div
+                data-testid="answer-first-block"
+                className="mt-4 max-w-[600px] rounded-2xl border-l-4 border-[#351080] bg-white p-4 text-[15.5px] leading-[1.7] text-[#17223B]/85 lp-ring"
+              >
+                <p>
+                  {aboutRoute
+                    ? aboutRoute.answerFirst
+                    : "Pendampingan informasi, simulasi awal cicilan, dan penyiapan berkas pembiayaan pensiun serta prapensiun menuju Bank Mitra di 7 Kantor Wilayah dan 29 Kota Cabang — gratis (Rp 0) tanpa unggah KTP."}
+                </p>
+              </div>
 
-              <p className="mt-5 max-w-[540px] text-[16px] leading-[1.7] text-[#17223B]/72 sm:text-[17px]">
-                {SITE_CONTENT.companyProfile.parentTagline} —{" "}
-                {SITE_CONTENT.companyProfile.parentTaglineMeaning}
-              </p>
-
-              {aboutRoute && (
-                <div
-                  data-testid="answer-first-block"
-                  className="mt-6 rounded-2xl border-l-4 border-[#351080] bg-white p-4 text-[14.5px] leading-[1.7] text-[#17223B]/85 lp-ring"
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onStartSimulation}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#351080] px-5 py-2.5 text-[14.5px] font-bold text-white transition-colors hover:bg-[#290C66]"
                 >
-                  <p>{aboutRoute.answerFirst}</p>
-                </div>
-              )}
+                  <span>Mulai Simulasi Cicilan</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    document
+                      .getElementById("corp-cabang")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#17223B]/20 bg-white px-5 py-2.5 text-[14.5px] font-semibold text-[#17223B] transition-colors hover:border-[#351080] hover:text-[#351080]"
+                >
+                  <MapPin className="h-4 w-4 text-[#046C4E]" />
+                  <span>Cek Cabang Terdekat</span>
+                </button>
+              </div>
             </div>
 
-            {/* Kanan: Maskot Resmi "Peni" Menyatu dengan Halaman (Tanpa Kotak Gelap AI Slop) */}
+            {/* Kanan: Bingkai Batu Hangat #EFECE6 — Potret Peni Menapak Rapi */}
             <div className="lg:col-span-5">
-              <div className="relative mx-auto flex max-w-[380px] flex-col items-center">
-                {/* Siluet logo resmi lembut di belakang maskot */}
-                <img
-                  src={SITE_CONTENT.brand.logoSilhouette}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-2 mx-auto w-[280px] select-none opacity-[0.08] sm:w-[320px]"
-                />
-
-                <img
-                  src="/brand/mascot-intro-salam.webp"
-                  alt="Peni — Pendamping Resmi Layanan Pensiunan PT Kolaborasi Ekosistem Nusantara"
-                  data-testid="corp-hero-photo"
-                  className="relative z-10 h-[320px] w-auto object-contain drop-shadow-[0_18px_32px_rgba(23,34,59,0.12)] sm:h-[370px]"
-                />
-
-                <div className="relative z-20 -mt-3 w-full rounded-xl border border-[#17223B]/10 bg-white/95 px-5 py-3.5 text-center shadow-[0_14px_30px_-18px_rgba(23,34,59,0.22)] backdrop-blur-sm">
-                  <div className="font-display text-[16px] font-bold text-[#17223B]">
+              <div className="mx-auto max-w-[390px] overflow-hidden rounded-2xl border border-[#17223B]/10 bg-[#EFECE6] pt-6">
+                <div className="relative flex items-end justify-center px-4">
+                  <img
+                    src={SITE_CONTENT.brand.logoSilhouette}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-6 left-1/2 w-[260px] -translate-x-1/2 select-none opacity-[0.07] sm:w-[290px]"
+                  />
+                  <img
+                    src="/brand/mascot-intro-salam.webp"
+                    alt="Peni — Pendamping Resmi Layanan Pensiunan PT Kolaborasi Ekosistem Nusantara"
+                    data-testid="corp-hero-photo"
+                    className="relative z-10 block h-[300px] w-auto object-contain object-bottom drop-shadow-[0_14px_26px_rgba(23,34,59,0.10)] sm:h-[340px]"
+                  />
+                </div>
+                <div className="border-t border-[#17223B]/10 bg-white px-5 py-3.5 text-center">
+                  <div className="font-display text-[15px] font-bold text-[#17223B]">
                     Peni — Pendamping Resmi Layanan Pensiunan
                   </div>
-                  <div className="mt-0.5 text-[12.5px] font-medium text-[#078D67]">
+                  <div className="mt-0.5 text-[12.5px] font-semibold text-[#046C4E]">
                     PT Kolaborasi Ekosistem Nusantara (KEN)
                   </div>
                 </div>
               </div>
             </div>
           </div>
+
+          {aboutRoute?.comparisonTable && (
+            <div className="mt-10">
+              <SeoComparisonTable table={aboutRoute.comparisonTable} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -338,21 +365,13 @@ export default function CorporateView({
         data-testid="corp-trust-band"
         className="relative overflow-hidden bg-[#17223B] py-16 text-white sm:py-20"
       >
-        {/* Watermark siluet logo resmi yang sangat halus di tepi kanan */}
-        <img
-          src={SITE_CONTENT.brand.logoSilhouette}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 top-1/2 w-[360px] -translate-y-1/2 select-none opacity-[0.04] brightness-0 invert"
-        />
-
         <div className="relative z-10 mx-auto max-w-[1160px] px-5 sm:px-8">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-[680px]">
-              <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#34D399]">
+              <p className="text-[13px] font-semibold text-[#6EE7B7]">
                 Jaminan Keamanan Nasabah
-              </div>
-              <h2 className="mt-2.5 font-display text-[28px] font-bold leading-[1.18] tracking-[-0.02em] text-white sm:text-[36px]">
+              </p>
+              <h2 className="mt-2 font-display text-[28px] font-bold leading-[1.2] tracking-[-0.02em] text-white sm:text-[34px]">
                 Tiga standar layanan resmi yang membedakan kami dari pinjaman ilegal.
               </h2>
             </div>
@@ -360,42 +379,36 @@ export default function CorporateView({
             <button
               type="button"
               onClick={onStartSimulation}
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 text-[13.5px] font-bold text-white transition-colors hover:bg-white/20"
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/20"
             >
               <span>Mulai Simulasi Aman</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="mt-11 grid grid-cols-1 gap-8 md:grid-cols-3">
-            {SITE_CONTENT.companyProfile.antiFraudStandards.map((item, idx) => (
-              <div
-                key={item.no}
-                className={`${STANDARD_BORDER_CLASSES[idx % STANDARD_BORDER_CLASSES.length]} pt-6`}
-              >
-                <div className="font-display text-[13px] font-bold tracking-wider text-slate-400">
-                  STANDAR {item.no}
-                </div>
-                <h3 className="mt-2 font-display text-[19px] font-bold leading-snug text-white">
+          <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-3">
+            {SITE_CONTENT.companyProfile.antiFraudStandards.map((item) => (
+              <div key={item.no} className="border-t border-white/20 pt-5">
+                <h3 className="font-display text-[19px] font-bold leading-snug text-white">
                   {item.title}
                 </h3>
-                <p className="mt-2.5 text-[14.5px] leading-[1.7] text-slate-300">
+                <p className="mt-2.5 text-[14.5px] leading-[1.7] text-slate-200">
                   {item.description}
                 </p>
               </div>
             ))}
           </div>
 
-          {/* Batas Kewenangan Resmi (Pemisahan Peran KEN / Layanan Pensiunan vs Bank Mitra) */}
+          {/* Batas Kewenangan Resmi */}
           <div
             data-testid="corp-authority-boundary"
             className="mt-11 grid grid-cols-1 gap-4 border-t border-white/15 pt-8 lg:grid-cols-12 lg:items-start lg:gap-8"
           >
             <div className="lg:col-span-4">
-              <div className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#34D399]">
+              <p className="text-[13px] font-semibold text-[#6EE7B7]">
                 Transparansi Peran &amp; Kepatuhan
-              </div>
-              <h3 className="mt-1.5 font-display text-[20px] font-bold text-white">
+              </p>
+              <h3 className="mt-1 font-display text-[20px] font-bold text-white">
                 {SITE_CONTENT.companyProfile.authorityBoundaryTitle}
               </h3>
             </div>
@@ -417,10 +430,10 @@ export default function CorporateView({
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
             {/* Kiri: Cerita Singkat & Visi PT KEN */}
             <div className="lg:col-span-5">
-              <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
-                Tentang Pengelola • PT KEN
-              </div>
-              <h2 className="mt-2.5 font-display text-[28px] font-bold leading-[1.16] tracking-[-0.02em] text-[#17223B] sm:text-[34px]">
+              <p className="text-[13px] font-semibold text-[#351080]">
+                Tentang Pengelola — PT KEN
+              </p>
+              <h2 className="mt-2 font-display text-[28px] font-bold leading-[1.18] tracking-[-0.02em] text-[#17223B] sm:text-[34px]">
                 {SITE_CONTENT.companyProfile.kenStoryHeadline}
               </h2>
 
@@ -430,29 +443,28 @@ export default function CorporateView({
                 ))}
               </div>
 
-              {/* Visi Resmi KEN — Ringkas & Berwibawa */}
-              <blockquote className="mt-6 border-l-[3px] border-[#078D67] pl-4">
+              <blockquote className="mt-6 border-l-[3px] border-[#046C4E] pl-4">
                 <div className="font-display text-[17px] font-bold text-[#17223B]">
                   {SITE_CONTENT.companyProfile.parentTagline}.
                 </div>
-                <p className="mt-1 text-[14px] leading-[1.6] text-[#17223B]/72">
+                <p className="mt-1 text-[14px] leading-[1.6] text-[#17223B]/75">
                   {SITE_CONTENT.companyProfile.parentTaglineMeaning}
                 </p>
               </blockquote>
             </div>
 
-            {/* Kanan: 5 Nilai Perilaku PRIMA — Tipografi Jernih Tanpa Ikon Dekoratif */}
-            <div className="rounded-2xl bg-white p-6 lp-ring sm:p-8 lg:col-span-7">
+            {/* Kanan: 5 Nilai Perilaku PRIMA */}
+            <div className="rounded-2xl border border-[#17223B]/10 bg-white p-6 sm:p-8 lg:col-span-7">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#17223B]/10 pb-4">
                 <div>
-                  <div className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
+                  <p className="text-[13px] font-semibold text-[#046C4E]">
                     Standar Perilaku Layanan
-                  </div>
-                  <h3 className="mt-1 font-display text-[21px] font-bold text-[#17223B]">
+                  </p>
+                  <h3 className="mt-0.5 font-display text-[21px] font-bold text-[#17223B]">
                     Nilai Kerja Perusahaan — PRIMA
                   </h3>
                 </div>
-                <span className="text-[12.5px] font-semibold text-[#475569]">
+                <span className="text-[12.5px] font-medium text-[#475569]">
                   Berlaku di seluruh cabang &amp; mitra
                 </span>
               </div>
@@ -460,7 +472,7 @@ export default function CorporateView({
               <div className="divide-y divide-[#17223B]/10">
                 {SITE_CONTENT.companyProfile.primaValues.map((val) => (
                   <div key={val.letter} className="flex items-start gap-4 py-4 first:pt-5 last:pb-1">
-                    <div className="w-8 shrink-0 pt-0.5 font-display text-[24px] font-extrabold leading-none text-[#351080]">
+                    <div className="w-8 shrink-0 pt-0.5 font-display text-[24px] font-bold leading-none text-[#351080]">
                       {val.letter}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -468,11 +480,11 @@ export default function CorporateView({
                         <span className="font-display text-[16px] font-bold text-[#17223B]">
                           {val.name}
                         </span>
-                        <span className="text-[12.5px] font-semibold text-[#078D67]">
-                          • {val.subtitle}
+                        <span className="text-[13px] font-semibold text-[#046C4E]">
+                          · {val.subtitle}
                         </span>
                       </div>
-                      <p className="mt-1 text-[13.8px] leading-[1.6] text-[#17223B]/72">
+                      <p className="mt-1 text-[13.8px] leading-[1.6] text-[#17223B]/75">
                         {val.description}
                       </p>
                     </div>
@@ -482,88 +494,79 @@ export default function CorporateView({
             </div>
           </div>
 
-          {/* 4 Langkah Cara Kerja KEN: Connect -> Enable -> Empower -> Grow */}
+          {/* 4 Langkah Cara Kerja KEN */}
           <div className="mt-12 border-t border-[#17223B]/12 pt-9">
-            <div className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#351080]">
+            <p className="text-[13px] font-semibold text-[#351080]">
               Cara Kerja Ekosistem KEN
-            </div>
+            </p>
             <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {SITE_CONTENT.companyProfile.philosophySteps.map((step, idx) => (
-                <div key={step.code} className="border-t-2 border-[#17223B]/15 pt-3.5">
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-display text-[12px] font-extrabold text-[#078D67]">
-                      0{idx + 1}
+              {SITE_CONTENT.companyProfile.philosophySteps.map((step) => (
+                <div key={step.code} className="border-t border-[#17223B]/15 pt-3.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="font-display text-[15px] font-bold text-[#17223B]">
+                      {step.label}
                     </span>
-                    <span className="font-display text-[14px] font-extrabold tracking-wide text-[#351080]">
-                      {step.code}
-                    </span>
-                    <span className="text-[13px] font-semibold text-[#17223B]/75">
-                      — {step.label}
+                    <span className="text-[12.5px] font-semibold text-[#351080]">
+                      ({step.code.charAt(0) + step.code.slice(1).toLowerCase()})
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#17223B]/70">
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#17223B]/75">
                     {step.detail}
                   </p>
                 </div>
               ))}
             </div>
           </div>
-
-          {aboutRoute?.comparisonTable && (
-            <SeoComparisonTable table={aboutRoute.comparisonTable} />
-          )}
         </div>
       </section>
 
       {/* ====================================================================
-          SEGMEN PENERIMA MANFAAT (4 KARTU SEJAJAR) + EKSPLORATOR INTERAKTIF 7 WILAYAH
+          SEGMEN PENERIMA MANFAAT + EKSPLORATOR INTERAKTIF 7 WILAYAH
           ==================================================================== */}
       <section className="bg-white py-16 sm:py-20">
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
-          {/* 4 Segmen Sejajar */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
+              <p className="text-[13px] font-semibold text-[#351080]">
                 Segmen Penerima Manfaat
-              </div>
-              <h2 className="mt-2 font-display text-[26px] font-bold text-[#17223B] sm:text-[32px]">
+              </p>
+              <h2 className="mt-1 font-display text-[26px] font-bold text-[#17223B] sm:text-[32px]">
                 Instansi yang Kami Layani
               </h2>
             </div>
-            <p className="max-w-[420px] text-[14px] leading-[1.6] text-[#17223B]/65">
+            <p className="max-w-[420px] text-[14px] leading-[1.6] text-[#17223B]/75">
               Melayani pensiunan murni, pensiun janda/duda, maupun pegawai aktif menjelang masa
               purnabakti (Prapensiun).
             </p>
           </div>
 
           <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {SITE_CONTENT.companyProfile.servedSegments.map((seg, idx) => (
+            {SITE_CONTENT.companyProfile.servedSegments.map((seg) => (
               <div
                 key={seg.code}
-                style={{ borderTopColor: SEGMENT_ACCENTS[idx % SEGMENT_ACCENTS.length] }}
-                className="flex flex-col justify-between rounded-xl border-t-[3px] bg-[#F6F5F2] p-5 lp-ring"
+                className="flex flex-col justify-between rounded-xl border border-[#17223B]/10 bg-[#FAF9F7] p-5"
               >
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
-                    {seg.code}
+                  <div className="text-[12.5px] font-semibold text-[#046C4E]">
+                    {seg.code === "PRAPENSIUN" ? "Prapensiun" : seg.code}
                   </div>
-                  <h3 className="mt-1.5 font-display text-[17.5px] font-bold text-[#17223B]">
+                  <h3 className="mt-1 font-display text-[17.5px] font-bold text-[#17223B]">
                     {seg.label}
                   </h3>
-                  <p className="mt-2 text-[13.5px] leading-[1.6] text-[#17223B]/70">{seg.detail}</p>
+                  <p className="mt-2 text-[13.5px] leading-[1.6] text-[#17223B]/75">{seg.detail}</p>
                 </div>
               </div>
             ))}
           </div>
 
           {/* Peta Interaktif Wilayah Indonesia + Eksplorator 7 Kantor Wilayah */}
-          <div className="mt-16 border-t border-[#17223B]/10 pt-14">
+          <div id="corp-cabang" className="mt-16 scroll-mt-24 border-t border-[#17223B]/10 pt-14">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
+                <p className="text-[13px] font-semibold text-[#351080]">
                   Jaringan Cabang Resmi Nasional
-                </div>
-                <h2 className="mt-2 font-display text-[26px] font-bold text-[#17223B] sm:text-[32px]">
+                </p>
+                <h2 className="mt-1 font-display text-[26px] font-bold text-[#17223B] sm:text-[32px]">
                   7 Kantor Wilayah • Pusat &amp; 29 Kota Cabang
                 </h2>
               </div>
@@ -571,7 +574,7 @@ export default function CorporateView({
                 type="button"
                 data-testid="corp-toggle-all-branches"
                 onClick={() => setShowAllBranches((v) => !v)}
-                className="text-[13.5px] font-bold text-[#351080] hover:underline"
+                className="text-[13.5px] font-semibold text-[#351080] hover:underline"
               >
                 {showAllBranches
                   ? "← Kembali ke Peta Interaktif Indonesia"
@@ -584,10 +587,10 @@ export default function CorporateView({
                 {SITE_CONTENT.kanwilList.map((kw) => (
                   <div
                     key={kw.code}
-                    className="rounded-xl bg-[#F6F5F2] p-4 lp-ring"
+                    className="rounded-xl border border-[#17223B]/10 bg-[#FAF9F7] p-4"
                   >
-                    <div className="text-[11.5px] font-bold uppercase tracking-wider text-[#351080]">
-                      {kw.code} • {kw.branches.length} Titik
+                    <div className="text-[12px] font-semibold text-[#351080]">
+                      {kw.code} · {kw.branches.length} Titik
                     </div>
                     <div className="mt-0.5 font-display text-[14.5px] font-bold text-[#17223B]">
                       {kw.name}
@@ -598,7 +601,7 @@ export default function CorporateView({
                           key={b}
                           type="button"
                           onClick={() => onSelectCityForConsult(b)}
-                          className="rounded-md bg-white px-2.5 py-1 text-[12px] font-semibold text-[#17223B] lp-ring transition-colors hover:bg-[#351080] hover:text-white"
+                          className="rounded-md border border-[#17223B]/10 bg-white px-2.5 py-1 text-[12px] font-semibold text-[#17223B] transition-colors hover:border-[#351080] hover:bg-[#351080] hover:text-white"
                         >
                           {b}
                         </button>
@@ -606,10 +609,9 @@ export default function CorporateView({
                     </div>
                   </div>
                 ))}
-                {/* Kartu ke-8 Penyeimbang Grid 4x2 (Tanpa Lubang Kosong) */}
                 <div className="flex flex-col justify-between rounded-xl bg-[#17223B] p-5 text-white">
                   <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#34D399]">
+                    <div className="text-[12px] font-semibold text-[#6EE7B7]">
                       Kota Tidak Terdaftar?
                     </div>
                     <div className="mt-1 font-display text-[16px] font-bold leading-snug">
@@ -619,7 +621,7 @@ export default function CorporateView({
                   <button
                     type="button"
                     onClick={() => onSelectCityForConsult("")}
-                    className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-bold text-[#34D399] hover:underline"
+                    className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#6EE7B7] hover:underline"
                   >
                     <span>Tanya Petugas Cabang</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -650,14 +652,14 @@ export default function CorporateView({
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-[700px]">
-              <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
-                Alur Layanan Resmi • Layanan Pensiunan
-              </div>
-              <h2 className="mt-1.5 font-display text-[25px] font-bold leading-[1.2] text-[#17223B] sm:text-[31px]">
+              <p className="text-[13px] font-semibold text-[#351080]">
+                Alur Layanan Resmi — Layanan Pensiunan
+              </p>
+              <h2 className="mt-1 font-display text-[25px] font-bold leading-[1.2] text-[#17223B] sm:text-[31px]">
                 Enam Tahap Pendampingan dari Mengenal Kebutuhan Hingga Tindak Lanjut
               </h2>
             </div>
-            <p className="max-w-[400px] text-[14px] leading-[1.6] text-[#17223B]/68">
+            <p className="max-w-[400px] text-[14px] leading-[1.6] text-[#17223B]/75">
               Setiap interaksi dirancang agar calon nasabah memahami informasi, dokumen, proses, dan
               bank mitra yang berwenang mengambil keputusan.
             </p>
@@ -667,20 +669,16 @@ export default function CorporateView({
             {SITE_CONTENT.companyProfile.serviceJourney.map((st, idx) => (
               <div
                 key={st.no}
-                className="flex flex-col justify-between rounded-2xl bg-white p-6 lp-ring"
+                className="flex flex-col justify-between rounded-2xl border border-[#17223B]/10 bg-white p-6"
               >
                 <div>
-                  <div
-                    className={`font-display text-[12.5px] font-extrabold uppercase tracking-wider ${
-                      idx % 2 === 0 ? "text-[#351080]" : "text-[#078D67]"
-                    }`}
-                  >
-                    Tahap {st.no}
+                  <div className="text-[12.5px] font-semibold text-slate-600">
+                    Langkah {idx + 1}
                   </div>
-                  <h3 className="mt-2 font-display text-[18px] font-bold text-[#17223B]">
+                  <h3 className="mt-1.5 font-display text-[18px] font-bold text-[#17223B]">
                     {st.title}
                   </h3>
-                  <p className="mt-2 text-[14px] leading-[1.65] text-[#17223B]/74">
+                  <p className="mt-2 text-[14px] leading-[1.65] text-[#17223B]/75">
                     {st.description}
                   </p>
                 </div>
@@ -691,7 +689,7 @@ export default function CorporateView({
       </section>
 
       {/* ====================================================================
-          BAGIAN 2: EDUKASI PENSIUN & PRAPENSIUN (GAYA MAJALAH EDITORIAL — BUKAN ACCORDION)
+          BAGIAN 2: EDUKASI PENSIUN & PRAPENSIUN
           ==================================================================== */}
       <section
         id="corp-edukasi"
@@ -701,13 +699,13 @@ export default function CorporateView({
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-[720px]">
-              <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
+              <p className="text-[13px] font-semibold text-[#046C4E]">
                 {SITE_CONTENT.education.eyebrow}
-              </div>
-              <h2 className="mt-2.5 font-display text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[#17223B] sm:text-[38px]">
+              </p>
+              <h2 className="mt-1.5 font-display text-[28px] font-bold leading-[1.18] tracking-[-0.02em] text-[#17223B] sm:text-[36px]">
                 {SITE_CONTENT.education.headline}
               </h2>
-              <p className="mt-3 text-[15.5px] leading-[1.7] text-[#17223B]/72">
+              <p className="mt-3 text-[15.5px] leading-[1.7] text-[#17223B]/75">
                 {SITE_CONTENT.education.summary}
               </p>
             </div>
@@ -715,18 +713,17 @@ export default function CorporateView({
             <button
               type="button"
               onClick={onStartSimulation}
-              className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#351080] px-5 text-[13.5px] font-bold text-white transition-colors hover:bg-[#5720B8]"
+              className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#351080] px-5 text-[13.5px] font-bold text-white transition-colors hover:bg-[#290C66]"
             >
               <span>Kembali ke Kalkulator Simulasi</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
 
-          {/* Panel Baca Utama Bergaya Majalah: Foto Keluarga Indonesia + Isi Panduan Aktif */}
           <div
             id="corp-edu-reader"
             data-testid="corp-edu-active-reader"
-            className="mt-10 grid grid-cols-1 overflow-hidden rounded-2xl bg-[#F6F5F2] lp-ring lg:grid-cols-12"
+            className="mt-10 grid grid-cols-1 overflow-hidden rounded-2xl border border-[#17223B]/10 bg-[#FAF9F7] lg:grid-cols-12"
           >
             <div className="flex flex-col bg-[#17223B] lg:col-span-5">
               <img
@@ -736,7 +733,7 @@ export default function CorporateView({
                 className="min-h-[240px] w-full flex-1 object-cover"
               />
               <div className="border-t border-white/10 bg-[#17223B] px-5 py-4 text-white">
-                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#34D399]">
+                <div className="text-[12.5px] font-semibold text-[#6EE7B7]">
                   Transparan Bersama Keluarga
                 </div>
                 <p className="mt-1 text-[13px] leading-[1.55] text-slate-200">
@@ -748,14 +745,14 @@ export default function CorporateView({
 
             <div className="flex flex-col justify-between p-6 sm:p-8 lg:col-span-7">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-bold uppercase tracking-wider">
-                  <span className="text-[#078D67]">{activeEduArticle.category}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] font-semibold">
+                  <span className="text-[#046C4E]">{activeEduArticle.category}</span>
                   <span className="text-[#475569]">
-                    Panduan 0{activeEduIndex + 1} dari 0{SITE_CONTENT.education.articles.length}
+                    Panduan {activeEduIndex + 1} dari {SITE_CONTENT.education.articles.length}
                   </span>
                 </div>
 
-                <h3 className="mt-2.5 font-display text-[22px] font-bold leading-[1.25] text-[#17223B] sm:text-[26px]">
+                <h3 className="mt-2 font-display text-[22px] font-bold leading-[1.25] text-[#17223B] sm:text-[26px]">
                   {activeEduArticle.title}
                 </h3>
 
@@ -780,7 +777,7 @@ export default function CorporateView({
                 <button
                   type="button"
                   onClick={onStartSimulation}
-                  className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#078D67] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#046C4E] hover:underline"
                 >
                   <span>Hitung Estimasi Sekarang</span>
                   <ArrowRight className="h-4 w-4" />
@@ -789,17 +786,16 @@ export default function CorporateView({
             </div>
           </div>
 
-          {/* Grid 6 Kartu Topik Edukasi — Seimbang 3x2, Klik untuk Membaca */}
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {SITE_CONTENT.education.articles.map((art, idx) => {
+            {SITE_CONTENT.education.articles.map((art) => {
               const isSelected = art.id === activeEduArticle.id;
               return (
                 <article
                   key={art.id}
-                  className={`overflow-hidden rounded-xl border-t-[3px] transition-all ${
+                  className={`overflow-hidden rounded-xl border transition-colors ${
                     isSelected
-                      ? "border-t-[#351080] bg-white shadow-[0_14px_34px_-16px_rgba(53,16,128,0.28)] ring-2 ring-[#351080]"
-                      : "border-t-[#17223B]/15 bg-[#F6F5F2] lp-ring hover:bg-white hover:border-t-[#078D67]"
+                      ? "border-[#351080] bg-white ring-1 ring-[#351080]"
+                      : "border-[#17223B]/10 bg-[#FAF9F7] hover:border-[#351080]/40 hover:bg-white"
                   }`}
                 >
                   <button
@@ -809,18 +805,16 @@ export default function CorporateView({
                     className="flex h-full w-full flex-col justify-between p-5 text-left"
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-2 text-[11.5px] font-bold uppercase tracking-wider">
-                        <span className="text-[#078D67]">
-                          0{idx + 1} • {art.category}
-                        </span>
+                      <div className="flex items-center justify-between gap-2 text-[12px] font-semibold">
+                        <span className="text-[#046C4E]">{art.category}</span>
                         {isSelected && (
-                          <span className="text-[11px] font-bold text-[#351080]">Dibaca</span>
+                          <span className="text-[11.5px] font-semibold text-[#351080]">Dibaca</span>
                         )}
                       </div>
                       <h4 className="mt-2 font-display text-[16px] font-bold leading-snug text-[#17223B]">
                         {art.title}
                       </h4>
-                      <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-[1.55] text-[#17223B]/68">
+                      <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-[1.55] text-[#17223B]/75">
                         {art.summary}
                       </p>
                     </div>
@@ -838,26 +832,26 @@ export default function CorporateView({
       </section>
 
       {/* ====================================================================
-          FAQ 2-KOLOM TERPISAH (TIDAK MENUMPUK DENGAN ACCORDION LAIN)
+          FAQ 2-KOLOM TERPISAH
           ==================================================================== */}
       <section className="border-t border-[#17223B]/10 bg-[#F6F5F2] py-16">
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div className="lg:col-span-4">
-              <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
+              <p className="text-[13px] font-semibold text-[#351080]">
                 Tanya Jawab Singkat
-              </div>
-              <h2 className="mt-2 font-display text-[26px] font-bold leading-[1.2] text-[#17223B]">
+              </p>
+              <h2 className="mt-1 font-display text-[26px] font-bold leading-[1.2] text-[#17223B]">
                 Pertanyaan Umum Calon Nasabah
               </h2>
-              <p className="mt-3 text-[14.5px] leading-[1.65] text-[#17223B]/70">
+              <p className="mt-3 text-[14.5px] leading-[1.65] text-[#17223B]/75">
                 Masih ada hal yang ingin dipastikan sebelum mengisi simulasi? Petugas cabang kami
                 siap menjelaskan tanpa kewajiban mengajukan.
               </p>
               <button
                 type="button"
                 onClick={() => onSelectCityForConsult("")}
-                className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-bold text-[#078D67] hover:underline"
+                className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#046C4E] hover:underline"
               >
                 <span>Konsultasi dengan Petugas Cabang</span>
                 <ArrowRight className="h-4 w-4" />
@@ -888,7 +882,7 @@ export default function CorporateView({
                       />
                     </button>
                     {isOpen && (
-                      <p className="border-t border-[#17223B]/8 pb-4 pt-3 pr-6 text-[14.5px] leading-[1.68] text-[#17223B]/75">
+                      <p className="border-t border-[#17223B]/8 pb-4 pt-3 pr-6 text-[14.5px] leading-[1.68] text-[#17223B]/78">
                         {faq.answer}
                       </p>
                     )}
@@ -909,10 +903,10 @@ export default function CorporateView({
       >
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
           <div className="max-w-[760px]">
-            <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
+            <p className="text-[13px] font-semibold text-[#351080]">
               {SITE_CONTENT.marketingCareers.eyebrow}
-            </div>
-            <h2 className="mt-2.5 font-display text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[#17223B] sm:text-[38px]">
+            </p>
+            <h2 className="mt-1.5 font-display text-[28px] font-bold leading-[1.18] tracking-[-0.02em] text-[#17223B] sm:text-[36px]">
               {SITE_CONTENT.marketingCareers.headline}
             </h2>
             <p className="mt-3.5 text-[15.5px] leading-[1.7] text-[#17223B]/75">
@@ -920,21 +914,20 @@ export default function CorporateView({
             </p>
           </div>
 
-          {/* Arah Pembinaan Jaringan 3 Tahun (1.000 -> 4.000 -> 10.000 Indikatif) */}
           <div
             data-testid="corp-career-roadmap"
-            className="mt-10 rounded-2xl bg-[#F6F5F2] p-6 lp-ring sm:p-8"
+            className="mt-10 rounded-2xl border border-[#17223B]/10 bg-[#FAF9F7] p-6 sm:p-8"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <div className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
+                <p className="text-[13px] font-semibold text-[#046C4E]">
                   Visi Pengembangan SDM Pemasaran
-                </div>
-                <h3 className="mt-1 font-display text-[21px] font-bold text-[#17223B] sm:text-[23px]">
+                </p>
+                <h3 className="mt-0.5 font-display text-[21px] font-bold text-[#17223B] sm:text-[23px]">
                   {SITE_CONTENT.marketingCareers.visionHeadline}
                 </h3>
               </div>
-              <span className="text-[12.5px] font-semibold text-[#475569]">
+              <span className="text-[12.5px] font-medium text-[#475569]">
                 Sasaran Strategis Bertahap
               </span>
             </div>
@@ -945,16 +938,16 @@ export default function CorporateView({
                   key={item.stage}
                   className={idx > 0 ? "md:border-l md:border-[#17223B]/10 md:pl-6" : ""}
                 >
-                  <div className="text-[12px] font-bold uppercase tracking-wider text-[#351080]">
+                  <div className="text-[13px] font-semibold text-[#351080]">
                     {item.stage}
                   </div>
                   <div className="mt-1 flex items-baseline gap-2">
-                    <span className="font-display text-[32px] font-extrabold leading-none text-[#17223B] tabular-nums">
+                    <span className="font-display text-[32px] font-bold leading-none text-[#17223B] tabular-nums">
                       {item.target}
                     </span>
-                    <span className="text-[12.5px] font-semibold text-[#078D67]">{item.unit}</span>
+                    <span className="text-[12.5px] font-semibold text-[#046C4E]">{item.unit}</span>
                   </div>
-                  <p className="mt-2 text-[13.5px] leading-[1.6] text-[#17223B]/72">{item.focus}</p>
+                  <p className="mt-2 text-[13.5px] leading-[1.6] text-[#17223B]/75">{item.focus}</p>
                 </div>
               ))}
             </div>
@@ -964,22 +957,19 @@ export default function CorporateView({
             </p>
           </div>
 
-          {/* 3 Keunggulan Sistem untuk Tim */}
           <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-3">
             {SITE_CONTENT.marketingCareers.advantages.map((adv) => (
-              <div key={adv.no} className="rounded-xl bg-[#F6F5F2] p-5 lp-ring">
-                <div className="font-display text-[12.5px] font-bold text-[#078D67]">{adv.no}</div>
-                <h3 className="mt-1.5 font-display text-[17px] font-bold text-[#17223B]">
+              <div key={adv.no} className="rounded-xl border border-[#17223B]/10 bg-[#FAF9F7] p-5">
+                <h3 className="font-display text-[17px] font-bold text-[#17223B]">
                   {adv.title}
                 </h3>
-                <p className="mt-1.5 text-[14px] leading-[1.65] text-[#17223B]/70">
+                <p className="mt-1.5 text-[14px] leading-[1.65] text-[#17223B]/75">
                   {adv.description}
                 </p>
               </div>
             ))}
           </div>
 
-          {/* Posisi Terbuka + Penyusun Lamaran Karir */}
           <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12">
             <div className="space-y-6 lg:col-span-7">
               {SITE_CONTENT.marketingCareers.positions.map((pos) => (
@@ -988,7 +978,7 @@ export default function CorporateView({
                     <h3 className="font-display text-[20px] font-bold text-[#17223B]">
                       {pos.title}
                     </h3>
-                    <span className="rounded-md bg-[#351080]/8 px-2.5 py-1 text-[12px] font-bold text-[#351080]">
+                    <span className="rounded-md bg-[#351080]/8 px-2.5 py-1 text-[12px] font-semibold text-[#351080]">
                       {pos.type}
                     </span>
                   </div>
@@ -1007,14 +997,14 @@ export default function CorporateView({
               ))}
             </div>
 
-            <div className="rounded-2xl bg-[#F6F5F2] p-6 lp-ring lg:col-span-5">
-              <div className="text-[12px] font-bold uppercase tracking-wider text-[#351080]">
+            <div className="rounded-2xl border border-[#17223B]/10 bg-[#FAF9F7] p-6 lg:col-span-5">
+              <p className="text-[13px] font-semibold text-[#351080]">
                 Karir &amp; Rekrutmen
-              </div>
+              </p>
               <h3 className="mt-1.5 font-display text-[20px] font-bold text-[#17223B]">
                 Siapkan Ringkasan Lamaran Anda
               </h3>
-              <p className="mt-1 text-[13.5px] leading-[1.55] text-[#17223B]/70">
+              <p className="mt-1 text-[13.5px] leading-[1.55] text-[#17223B]/75">
                 Jalur ini khusus lamaran karir (terpisah dari antrean pengajuan kredit nasabah).
               </p>
 
@@ -1098,7 +1088,7 @@ export default function CorporateView({
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid="career-whatsapp-btn"
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#078D67] px-4 text-[14px] font-bold text-white transition-colors hover:bg-[#056C4F]"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#046C4E] px-4 text-[14px] font-bold text-white transition-colors hover:bg-[#03543F]"
                 >
                   <span>Kirim Lamaran via WhatsApp ({SITE_CONTENT.contact.contactPerson})</span>
                   <ExternalLink className="h-4 w-4 shrink-0" />
@@ -1118,7 +1108,7 @@ export default function CorporateView({
                   </span>
                 </button>
 
-                <div className="border-t border-[#17223B]/10 pt-2.5 text-[12px] leading-[1.55] text-[#17223B]/65">
+                <div className="border-t border-[#17223B]/10 pt-2.5 text-[12px] leading-[1.55] text-[#475569]">
                   Kontak resmi Rekrutmen PT KEN:{" "}
                   <a
                     href={SITE_CONTENT.contact.whatsappHref}
@@ -1147,10 +1137,10 @@ export default function CorporateView({
       >
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
           <div className="max-w-[800px]">
-            <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
+            <p className="text-[13px] font-semibold text-[#046C4E]">
               {SITE_CONTENT.investorRelations.eyebrow}
-            </div>
-            <h2 className="mt-2.5 font-display text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[#17223B] sm:text-[38px]">
+            </p>
+            <h2 className="mt-1.5 font-display text-[28px] font-bold leading-[1.18] tracking-[-0.02em] text-[#17223B] sm:text-[36px]">
               {SITE_CONTENT.investorRelations.headline}
             </h2>
             <p className="mt-3.5 text-[15.5px] leading-[1.7] text-[#17223B]/75">
@@ -1158,17 +1148,13 @@ export default function CorporateView({
             </p>
           </div>
 
-          {/* 4 Pilar Kemitraan & Tata Kelola — Kartu Putih Seimbang 2x2 */}
           <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2">
             {SITE_CONTENT.investorRelations.pillars.map((p) => (
               <div
                 key={p.no}
-                className="rounded-xl border-t-[3px] border-t-[#351080] bg-white p-6 lp-ring"
+                className="rounded-xl border border-[#17223B]/10 bg-white p-6"
               >
-                <div className="font-display text-[12.5px] font-bold text-[#078D67]">
-                  PILAR {p.no}
-                </div>
-                <h3 className="mt-1.5 font-display text-[19px] font-bold text-[#17223B]">
+                <h3 className="font-display text-[19px] font-bold text-[#17223B]">
                   {p.title}
                 </h3>
                 <p className="mt-2 text-[14.5px] leading-[1.68] text-[#17223B]/75">
@@ -1178,18 +1164,17 @@ export default function CorporateView({
             ))}
           </div>
 
-          {/* Portofolio Ekosistem PT KEN (Flagship + 5 Kapabilitas Bertahap) */}
           <div data-testid="corp-ken-portfolio" className="mt-12">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="max-w-[700px]">
-                <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
-                  Arah Portofolio • PT Kolaborasi Ekosistem Nusantara
-                </div>
-                <h3 className="mt-1.5 font-display text-[23px] font-bold text-[#17223B] sm:text-[28px]">
+                <p className="text-[13px] font-semibold text-[#351080]">
+                  Arah Portofolio — PT Kolaborasi Ekosistem Nusantara
+                </p>
+                <h3 className="mt-1 font-display text-[23px] font-bold text-[#17223B] sm:text-[28px]">
                   Satu Perusahaan, Portofolio yang Saling Menguatkan
                 </h3>
               </div>
-              <p className="max-w-[420px] text-[13px] leading-[1.6] text-[#17223B]/65">
+              <p className="max-w-[420px] text-[13px] leading-[1.6] text-[#17223B]/75">
                 Layanan Pensiunan menjadi prioritas pengembangan utama (<em>flagship</em>), didukung
                 lima kapabilitas lintas sektor yang dibangun bertahap.
               </p>
@@ -1201,21 +1186,21 @@ export default function CorporateView({
                   key={unit.title}
                   className={`rounded-xl p-5 ${
                     unit.isFlagship
-                      ? "border-t-[3px] border-t-[#351080] bg-[#F2EEFA]/85 ring-1 ring-[#351080]/20"
-                      : "border-t-2 border-t-[#17223B]/20 bg-white lp-ring"
+                      ? "border border-[#351080]/30 bg-[#F2EEFA]/75"
+                      : "border border-[#17223B]/10 bg-white"
                   }`}
                 >
                   <div
-                    className={`text-[11px] font-bold uppercase tracking-[0.14em] ${
-                      unit.isFlagship ? "text-[#351080]" : "text-[#078D67]"
+                    className={`text-[12px] font-semibold ${
+                      unit.isFlagship ? "text-[#351080]" : "text-[#046C4E]"
                     }`}
                   >
-                    {unit.isFlagship ? "UNIT UTAMA • FLAGSHIP" : `KAPABILITAS ${unit.code}`}
+                    {unit.isFlagship ? "Unit Usaha Utama" : "Pengembangan Bertahap"}
                   </div>
-                  <h4 className="mt-1.5 font-display text-[17px] font-bold text-[#17223B]">
+                  <h4 className="mt-1 font-display text-[17px] font-bold text-[#17223B]">
                     {unit.title}
                   </h4>
-                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#17223B]/72">
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#17223B]/75">
                     {unit.detail}
                   </p>
                 </div>
@@ -1227,21 +1212,20 @@ export default function CorporateView({
             </p>
           </div>
 
-          {/* 4 Tahap Ekspansi Terukur (Staged Growth) */}
-          <div className="mt-8 rounded-2xl bg-white p-6 lp-ring sm:p-8">
-            <div className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
+          <div className="mt-8 rounded-2xl border border-[#17223B]/10 bg-white p-6 sm:p-8">
+            <p className="text-[13px] font-semibold text-[#046C4E]">
               Disiplin Pertumbuhan Bertahap (Staged Growth)
-            </div>
+            </p>
             <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {SITE_CONTENT.investorRelations.growthStages.map((stg) => (
-                <div key={stg.no} className="border-t-2 border-[#17223B]/15 pt-3.5">
-                  <div className="font-display text-[12px] font-extrabold text-[#351080]">
-                    TAHAP {stg.no}
+              {SITE_CONTENT.investorRelations.growthStages.map((stg, idx) => (
+                <div key={stg.no} className="border-t border-[#17223B]/15 pt-3.5">
+                  <div className="text-[12px] font-semibold text-slate-600">
+                    Tahap {idx + 1}
                   </div>
-                  <div className="mt-1 font-display text-[16.5px] font-bold text-[#17223B]">
+                  <div className="mt-0.5 font-display text-[16.5px] font-bold text-[#17223B]">
                     {stg.name}
                   </div>
-                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#17223B]/70">
+                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#17223B]/75">
                     {stg.detail}
                   </p>
                 </div>
@@ -1249,13 +1233,12 @@ export default function CorporateView({
             </div>
           </div>
 
-          {/* Blok Eksekutif Kemitraan Bank & Investor */}
           <div className="mt-10 rounded-2xl bg-[#17223B] p-7 text-slate-200 sm:p-10">
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
               <div className="lg:col-span-6">
-                <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#34D399]">
+                <p className="text-[13px] font-semibold text-[#6EE7B7]">
                   Korespondensi Direksi &amp; Kemitraan Strategis
-                </div>
+                </p>
                 <h3 className="mt-2.5 font-display text-[24px] font-bold leading-[1.2] text-white sm:text-[28px]">
                   Diskusi Investasi, Ekspansi Wilayah, atau Kemitraan Perbankan.
                 </h3>
@@ -1271,7 +1254,7 @@ export default function CorporateView({
                       href={SITE_CONTENT.contact.whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-semibold text-white hover:text-[#34D399] hover:underline"
+                      className="font-semibold text-white hover:text-[#6EE7B7] hover:underline"
                     >
                       {formatPendingField(
                         SITE_CONTENT.investorRelations.irContactDisplay,
@@ -1285,13 +1268,13 @@ export default function CorporateView({
                       href={SITE_CONTENT.contact.googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-slate-200 hover:text-[#34D399] hover:underline"
+                      className="text-slate-200 hover:text-[#6EE7B7] hover:underline"
                     >
                       {SITE_CONTENT.contact.headOfficeShort} (Buka Maps ↗)
                     </a>
                   </div>
                 </div>
-                <p className="mt-5 border-t border-white/12 pt-4 text-[12px] leading-[1.6] text-slate-400">
+                <p className="mt-5 border-t border-white/12 pt-4 text-[12px] leading-[1.6] text-slate-300">
                   {SITE_CONTENT.investorRelations.investmentDisclaimer}
                 </p>
               </div>
@@ -1311,7 +1294,7 @@ export default function CorporateView({
                       value={invName}
                       onChange={(e) => setInvName(e.target.value)}
                       placeholder="Nama Anda"
-                      className="mt-1 h-10 w-full rounded-lg border border-white/15 bg-white/10 px-3 text-[14px] text-white placeholder:text-slate-400 focus:border-[#34D399] focus:outline-none"
+                      className="mt-1 h-10 w-full rounded-lg border border-white/15 bg-white/10 px-3 text-[14px] text-white placeholder:text-slate-400 focus:border-[#6EE7B7] focus:outline-none"
                     />
                   </div>
                   <div>
@@ -1327,7 +1310,7 @@ export default function CorporateView({
                       value={invOrg}
                       onChange={(e) => setInvOrg(e.target.value)}
                       placeholder="Nama Bank / Dana Investasi"
-                      className="mt-1 h-10 w-full rounded-lg border border-white/15 bg-white/10 px-3 text-[14px] text-white placeholder:text-slate-400 focus:border-[#34D399] focus:outline-none"
+                      className="mt-1 h-10 w-full rounded-lg border border-white/15 bg-white/10 px-3 text-[14px] text-white placeholder:text-slate-400 focus:border-[#6EE7B7] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1342,7 +1325,7 @@ export default function CorporateView({
                     id="corp-inv-topic"
                     value={invTopic}
                     onChange={(e) => setInvTopic(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-lg border border-white/15 bg-[#1E2C4A] px-3 text-[14px] text-white focus:border-[#34D399] focus:outline-none"
+                    className="mt-1 h-10 w-full rounded-lg border border-white/15 bg-[#1E2C4A] px-3 text-[14px] text-white focus:border-[#6EE7B7] focus:outline-none"
                   >
                     <option value="Permintaan Profil Perusahaan & Diskusi Direksi">
                       Permintaan Profil Perusahaan &amp; Diskusi Direksi
@@ -1361,7 +1344,7 @@ export default function CorporateView({
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid="investor-whatsapp-btn"
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#078D67] px-5 text-[14px] font-bold text-white transition-colors hover:bg-[#056C4F]"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#046C4E] px-5 text-[14px] font-bold text-white transition-colors hover:bg-[#03543F]"
                 >
                   <span>Hubungi via WhatsApp ({SITE_CONTENT.contact.contactPerson})</span>
                   <ExternalLink className="h-4 w-4 shrink-0" />
@@ -1397,10 +1380,10 @@ export default function CorporateView({
             className="grid grid-cols-1 items-center gap-8 border-b border-[#17223B]/10 pb-12 lg:grid-cols-12 lg:gap-10"
           >
             <div className="lg:col-span-5">
-              <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
+              <p className="text-[13px] font-semibold text-[#046C4E]">
                 Lokasi Kantor &amp; Kontak Resmi
-              </div>
-              <h2 className="mt-2 font-display text-[24px] font-bold leading-[1.2] text-[#17223B] sm:text-[28px]">
+              </p>
+              <h2 className="mt-1 font-display text-[24px] font-bold leading-[1.2] text-[#17223B] sm:text-[28px]">
                 Temukan Kantor Kami di Google Maps
               </h2>
               <p className="mt-3 text-[14.5px] leading-[1.7] text-[#17223B]/75">
@@ -1415,7 +1398,7 @@ export default function CorporateView({
                     target="_blank"
                     rel="noopener noreferrer"
                     data-testid="corp-footer-wa-link"
-                    className="font-bold text-[#078D67] hover:underline"
+                    className="font-bold text-[#046C4E] hover:underline"
                   >
                     {SITE_CONTENT.contact.whatsappDisplay}
                   </a>
@@ -1432,7 +1415,7 @@ export default function CorporateView({
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid="corp-footer-maps-link"
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#351080] px-5 text-[13.5px] font-bold text-white transition-colors hover:bg-[#5720B8]"
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#351080] px-5 text-[13.5px] font-bold text-white transition-colors hover:bg-[#290C66]"
                 >
                   <MapPin className="h-4 w-4 shrink-0" />
                   <span>Buka Petunjuk Arah Google Maps</span>
@@ -1473,16 +1456,15 @@ export default function CorporateView({
                   alt="Layanan Pensiunan"
                   className="h-8 w-auto object-contain"
                 />
-                <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#351080]">
-                  • {SITE_CONTENT.companyProfile.parentCompany}
-                </span>
+                <span className="h-5 w-px bg-[#17223B]/15" aria-hidden="true" />
+                <img
+                  src={SITE_CONTENT.brand.logoPtKen}
+                  alt={SITE_CONTENT.companyProfile.parentCompany}
+                  className="h-8 w-auto object-contain"
+                />
               </div>
-              <p className="mt-2.5 max-w-[680px] text-[12.5px] leading-[1.65] text-[#17223B]/62">
-                {SITE_CONTENT.companyProfile.disclaimer}{" "}
-                {formatPendingField(
-                  SITE_CONTENT.contact.partnerDisclosure,
-                  "Penyaluran pembiayaan dilaksanakan langsung oleh Bank Mitra dan lembaga jasa keuangan yang bekerja sama di masing-masing wilayah layanan."
-                )}
+              <p className="mt-2.5 max-w-[680px] text-[12.5px] leading-[1.65] text-[#475569]">
+                {SITE_CONTENT.companyProfile.disclaimer} {SITE_CONTENT.contact.partnerDisclosure}
               </p>
             </div>
 
@@ -1498,8 +1480,8 @@ export default function CorporateView({
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#17223B]/10 pt-5 text-[12.5px] text-[#475569]">
             <span>
-              © 2026 Layanan Pensiunan —{" "}
-              {SITE_CONTENT.companyProfile.parentCompany}. Kepatuhan Perlindungan Data Pribadi (UU
+              © {copyrightYearLabel} Layanan Pensiunan —{" "}
+              {SITE_CONTENT.companyProfile.parentCompany}. Kepatuhan Pelindungan Data Pribadi (UU
               PDP).
             </span>
             <button

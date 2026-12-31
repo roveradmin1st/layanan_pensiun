@@ -349,7 +349,10 @@ db.close();`,
     assert.equal(cfgRes.status, 200);
     assert.match(String(cfgRes.headers.get("cache-control") || ""), /no-store/);
     const cfgJson = await cfgRes.json();
-    assert.deepEqual(cfgJson, { turnstile_site_key: "0x4AAAAAAATestRuntimeSiteKey" });
+    assert.deepEqual(cfgJson, {
+      turnstile_site_key: "0x4AAAAAAATestRuntimeSiteKey",
+      pdp_consent_version: "UU-PDP-2026-v1"
+    });
 
     // POST ke /api/public/config pada surface publik tetap ditolak 404
     const cfgPostRes = await fetch(`${running.base}/api/public/config`, {

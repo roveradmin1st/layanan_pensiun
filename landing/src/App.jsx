@@ -190,8 +190,8 @@ function readInitialReferralCode() {
   }
 }
 
-const STATIC_DEFAULT_TODAY_ISO = "2026-12-28";
-const STATIC_DEFAULT_RETIREMENT_ISO = "2028-12-01";
+const STATIC_DEFAULT_TODAY_ISO = "2027-01-01";
+const STATIC_DEFAULT_RETIREMENT_ISO = "2029-01-01";
 
 function getTodayIsoLocal() {
   const now = new Date();
@@ -274,13 +274,17 @@ export default function App({ initialPath = "/" }) {
     }
   }, [currentRoute]);
 
-  // Sinkronkan tombol Back/Forward browser dengan Clean URL pathname
+  // Sinkronkan tombol Back/Forward browser dengan Clean URL pathname & overlay simulasi SEO
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    const onPopState = () => {
+    const onPopState = (ev) => {
       const nextPath = normalizeRoutePath(window.location.pathname);
       setCurrentPath(nextPath);
-      setCompanionOverride(null);
+      if (ev?.state && ev.state.lpCompanionOverride) {
+        setCompanionOverride(ev.state.lpCompanionOverride);
+      } else {
+        setCompanionOverride(null);
+      }
       const hashSec = resolveLegacyHashRoute(window.location.hash);
       if (hashSec?.section) {
         setCorporateSection(hashSec.section);
@@ -324,7 +328,7 @@ export default function App({ initialPath = "/" }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submitSuccess, setSubmitSuccess] = useState(null);
-  const pdpConsentVersion = "UU-PDP-2026-v1";
+  const [pdpConsentVersion, setPdpConsentVersion] = useState("UU-PDP-2026-v1");
 
   const turnstileContainerRef = useRef(null);
   const buildTimeTurnstileKey = String(import.meta.env.VITE_TURNSTILE_SITE_KEY || "").trim();
@@ -332,7 +336,6 @@ export default function App({ initialPath = "/" }) {
   const turnstileSiteKey = buildTimeTurnstileKey || runtimeTurnstileKey;
 
   useEffect(() => {
-    if (buildTimeTurnstileKey && !referralCode) return undefined;
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 5_000);
     const configUrl = referralCode
@@ -345,6 +348,11 @@ export default function App({ initialPath = "/" }) {
           typeof data?.turnstile_site_key === "string" ? data.turnstile_site_key.trim() : "";
         if (!buildTimeTurnstileKey && dynamicKey) {
           setRuntimeTurnstileKey(dynamicKey);
+        }
+        const dynamicConsentVersion =
+          typeof data?.pdp_consent_version === "string" ? data.pdp_consent_version.trim() : "";
+        if (dynamicConsentVersion) {
+          setPdpConsentVersion(dynamicConsentVersion);
         }
         if (data?.referral && typeof data.referral.advisor_name === "string") {
           setReferralAdvisor({
@@ -400,7 +408,7 @@ export default function App({ initialPath = "/" }) {
       };
     }
 
-    const todayStart = parseIsoDateLocal(todayIso) || new Date(2026, 11, 28);
+    const todayStart = parseIsoDateLocal(todayIso) || new Date(2027, 0, 1);
     const diffDays = (retDt.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24);
     const monthsToRetirement = diffDays <= 0 ? 0 : Math.max(1, Math.round(diffDays / 30.4375));
     const activeTenorMonths = Math.min(effectiveTenorMonths, monthsToRetirement);
@@ -919,24 +927,58 @@ export default function App({ initialPath = "/" }) {
       handleApplyIntentPreset(targetPreset);
       setSubmitSuccess(null);
       setSubmitError("");
-      setCompanionOverride({ phase: "ask-profile" });
+      const nextOverride = { phase: "ask-profile", city: null };
+      setCompanionOverride(nextOverride);
       if (typeof window !== "undefined") {
+        try {
+          window.history.pushState(
+            {
+              lpRoute: currentPath,
+              lpCompanionOverride: nextOverride,
+              lpPhase: "ask-profile",
+              lpBranch: null
+            },
+            "",
+            window.location.href
+          );
+        } catch {
+          // noop
+        }
         window.scrollTo({ top: 0, behavior: "auto" });
       }
     },
-    [handleApplyIntentPreset]
+    [handleApplyIntentPreset, currentPath]
   );
 
-  const handleLaunchConsultFromSeo = useCallback((prefillCity = "") => {
-    if (prefillCity) setCity(prefillCity);
-    setInquiryMode("konsultasi-cabang");
-    setSubmitSuccess(null);
-    setSubmitError("");
-    setCompanionOverride({ phase: "lead-form", city: prefillCity });
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "auto" });
-    }
-  }, []);
+  const handleLaunchConsultFromSeo = useCallback(
+    (prefillCity = "") => {
+      const cleanCity = String(prefillCity || "").trim();
+      if (cleanCity) setCity(cleanCity);
+      setInquiryMode("konsultasi-cabang");
+      setSubmitSuccess(null);
+      setSubmitError("");
+      const nextOverride = { phase: "lead-form", city: cleanCity || null };
+      setCompanionOverride(nextOverride);
+      if (typeof window !== "undefined") {
+        try {
+          window.history.pushState(
+            {
+              lpRoute: currentPath,
+              lpCompanionOverride: nextOverride,
+              lpPhase: "lead-form",
+              lpBranch: cleanCity || null
+            },
+            "",
+            window.location.href
+          );
+        } catch {
+          // noop
+        }
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    },
+    [currentPath]
+  );
 
   if (!companionOverride && currentRoute.kind === "about") {
     return (
@@ -972,6 +1014,8 @@ export default function App({ initialPath = "/" }) {
         onPhaseChange={setActivePhase}
         onNavigate={navigateToRoute}
         initialPhaseOverride={companionOverride?.phase || null}
+        initialBranchCityOverride={companionOverride?.city || null}
+        isOverlayOnSeoRoute={Boolean(companionOverride && currentRoute.kind !== "home")}
         onClearCompanionOverride={() => setCompanionOverride(null)}
         inquiryMode={inquiryMode}
         setInquiryMode={setInquiryMode}

@@ -15,6 +15,7 @@ import {
   GAME_INTRO_CONFIG,
   MASCOT_INTENT_MENUS,
   PUBLIC_CALCULATOR_CONFIG,
+  SEASONAL_THEME_2027,
   SITE_CONTENT
 } from "../config/site-content.js";
 import { BRANCH_COVERAGE_DETAILS } from "../config/seo-routes.js";
@@ -43,9 +44,16 @@ const KANWIL_SHORT_LABELS = {
 };
 
 function splitPages(pages) {
-  const total = pages.reduce((sum, p) => sum + p.length, 0);
+  const hasExplicitBounds = pages.every(
+    (p) => p && typeof p === "object" && typeof p.start === "number" && typeof p.end === "number"
+  );
+  if (hasExplicitBounds) {
+    return pages.map((p) => ({ text: p.text, start: p.start, end: p.end }));
+  }
+  const normalized = pages.map((p) => (typeof p === "string" ? p : String(p?.text || "")));
+  const total = normalized.reduce((sum, p) => sum + p.length, 0) || 1;
   let acc = 0;
-  return pages.map((text) => {
+  return normalized.map((text) => {
     const start = acc / total;
     acc += text.length;
     return { text, start, end: acc / total };
@@ -116,6 +124,8 @@ export default function GameIntro({
   turnstileContainerRef,
   onNavigate,
   initialPhaseOverride = null,
+  initialBranchCityOverride = null,
+  isOverlayOnSeoRoute = false,
   onClearCompanionOverride
 }) {
   // Anti-hydration-mismatch: inisialisasi deterministik identik antara SSR dan render awal browser
@@ -127,8 +137,8 @@ export default function GameIntro({
   const [profileWarning, setProfileWarning] = useState("");
   const [activeKanwilCode, setActiveKanwilCode] = useState("WIL-1");
   const [branchSearch, setBranchSearch] = useState("");
-  const [selectedBranchCity, setSelectedBranchCity] = useState(null);
-  const [soundOn, setSoundOn] = useState(false);
+  const [selectedBranchCity, setSelectedBranchCity] = useState(() => initialBranchCityOverride || null);
+  const [soundOn, setSoundOn] = useState(true);
   const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
   const [progress, setProgress] = useState(1);
   const [showPdpModal, setShowPdpModal] = useState(false);
@@ -146,6 +156,12 @@ export default function GameIntro({
       setProgress(1);
     }
   }, [initialPhaseOverride]);
+
+  useEffect(() => {
+    if (initialBranchCityOverride) {
+      setSelectedBranchCity(initialBranchCityOverride);
+    }
+  }, [initialBranchCityOverride]);
 
   useEffect(() => {
     if (!showPdpModal) return undefined;
@@ -170,45 +186,54 @@ export default function GameIntro({
     (nextPhase, nextCorp = null, nextBranch = null, nextArticleId = null) => {
       try {
         const targetUrl = `${window.location.pathname}${window.location.search}`;
-        window.history.pushState(
-          {
-            lpPhase: nextPhase,
-            lpCorp: nextCorp,
-            lpBranch: nextBranch,
-            lpArticle: nextArticleId
-          },
-          "",
-          targetUrl
-        );
+        const nextState = {
+          lpPhase: nextPhase,
+          lpCorp: nextCorp,
+          lpBranch: nextBranch,
+          lpArticle: nextArticleId
+        };
+        if (isOverlayOnSeoRoute) {
+          nextState.lpRoute = window.location.pathname;
+          nextState.lpCompanionOverride = {
+            phase: nextPhase,
+            city: nextBranch || initialBranchCityOverride || null
+          };
+        }
+        window.history.pushState(nextState, "", targetUrl);
       } catch {
         // noop
       }
     },
-    []
+    [isOverlayOnSeoRoute, initialBranchCityOverride]
   );
 
   // Sinkronisasi Tombol Back HP (Android/iOS) untuk langkah interaktif kalkulator
   useEffect(() => {
     if (!historyReadyRef.current) {
       historyReadyRef.current = true;
-      try {
-        window.history.replaceState(
-          {
-            lpPhase: initialPhaseOverride || "choices",
-            lpCorp: null,
-            lpBranch: null,
-            lpArticle: null
-          },
-          "",
-          `${window.location.pathname}${window.location.search}${window.location.hash}`
-        );
-      } catch {
-        // noop
+      if (!isOverlayOnSeoRoute) {
+        try {
+          window.history.replaceState(
+            {
+              lpPhase: initialPhaseOverride || "choices",
+              lpCorp: null,
+              lpBranch: initialBranchCityOverride || null,
+              lpArticle: null
+            },
+            "",
+            `${window.location.pathname}${window.location.search}${window.location.hash}`
+          );
+        } catch {
+          // noop
+        }
       }
     }
 
     const onPopState = (ev) => {
       const st = ev.state;
+      if (isOverlayOnSeoRoute && (!st || !st.lpCompanionOverride)) {
+        return;
+      }
       if (st && typeof st.lpPhase === "string") {
         setCorporateSection(st.lpCorp || null);
         setCorporateArticleId(st.lpArticle || null);
@@ -226,7 +251,7 @@ export default function GameIntro({
 
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [initialPhaseOverride]);
+  }, [initialPhaseOverride, initialBranchCityOverride, isOverlayOnSeoRoute]);
 
   useEffect(() => {
     soundOnRef.current = soundOn;
@@ -239,7 +264,11 @@ export default function GameIntro({
 
   const pages = useMemo(() => splitPages(GAME_INTRO_CONFIG.dialogPages), []);
   const fullLength = useMemo(
-    () => GAME_INTRO_CONFIG.dialogPages.reduce((s, p) => s + p.length, 0),
+    () =>
+      GAME_INTRO_CONFIG.dialogPages.reduce(
+        (s, p) => s + (typeof p === "string" ? p.length : String(p?.text || "").length),
+        0
+      ),
     []
   );
 
@@ -257,7 +286,7 @@ export default function GameIntro({
     phase === "ask-loan" ||
     phase === "result" ||
     phase === "branch-picker" ||
-    (phase === "dialog" && progress >= 0.55);
+    (phase === "dialog" && progress >= 0.62);
 
   const isInteractiveStep =
     phase === "ask-profile" ||
@@ -395,7 +424,7 @@ export default function GameIntro({
     }
   }, []);
 
-  const playClip = useCallback((clipSrc, forcePlay = false) => {
+  const playClip = useCallback((clipSrc, forcePlay = false, onStarted = null) => {
     const audio = audioRef.current;
     if (!audio || (!soundOnRef.current && !forcePlay)) return;
     try {
@@ -410,6 +439,7 @@ export default function GameIntro({
         pr.then(() => {
           usingFallbackRef.current = false;
           setNeedsAudioUnlock(false);
+          if (typeof onStarted === "function") onStarted();
         }).catch(() => {
           usingFallbackRef.current = true;
           setNeedsAudioUnlock(true);
@@ -432,41 +462,58 @@ export default function GameIntro({
       audio.duration &&
       Number.isFinite(audio.duration)
     ) {
-      p = audio.currentTime / (audio.duration * 0.94);
+      p = audio.currentTime / (audio.duration * 0.985);
     } else {
       const elapsed = Math.max(0, (performance.now() - fallbackStartRef.current) / 1000);
-      p = elapsed / (fullLength / GAME_INTRO_CONFIG.fallbackCharsPerSecond);
+      const fallbackDur =
+        GAME_INTRO_CONFIG.fallbackDurationSeconds ||
+        fullLength / GAME_INTRO_CONFIG.fallbackCharsPerSecond;
+      p = elapsed / fallbackDur;
     }
     p = Math.max(0, Math.min(1, p));
     setProgress(p);
     if (p >= 1) {
       later(() => {
         if (phaseRef.current === "dialog") setPhase("choices");
-      }, 320);
+      }, 360);
       return;
     }
     rafRef.current = requestAnimationFrame(tick);
   }, [fullLength, later]);
 
   const triggerWelcomeGateOpen = useCallback(
-    (_fromUserTap = false) => {
+    (fromUserTap = false) => {
       if (gateOpenedRef.current) return;
       gateOpenedRef.current = true;
       setGateStage("opening");
 
-      fallbackStartRef.current = performance.now() + 260;
+      fallbackStartRef.current = performance.now() + 300;
       rafRef.current = requestAnimationFrame(tick);
 
-      if (soundOnRef.current) {
-        const audioTimer = window.setTimeout(() => {
-          playClip(GAME_INTRO_CONFIG.voiceClips.welcome);
-        }, 260);
-        timersRef.current.push(audioTimer);
+      if (soundOnRef.current || fromUserTap) {
+        if (fromUserTap) {
+          setSoundOn(true);
+          soundOnRef.current = true;
+          playClip(GAME_INTRO_CONFIG.voiceClips.welcome, true, () => {
+            cancelAnimationFrame(rafRef.current);
+            setProgress(0);
+            rafRef.current = requestAnimationFrame(tick);
+          });
+        } else {
+          const audioTimer = window.setTimeout(() => {
+            playClip(GAME_INTRO_CONFIG.voiceClips.welcome, false, () => {
+              cancelAnimationFrame(rafRef.current);
+              setProgress(0);
+              rafRef.current = requestAnimationFrame(tick);
+            });
+          }, 300);
+          timersRef.current.push(audioTimer);
+        }
       }
 
       const doneTimer = window.setTimeout(() => {
         setGateStage("done");
-      }, 980);
+      }, 1050);
       timersRef.current.push(doneTimer);
     },
     [playClip, tick]
@@ -485,12 +532,31 @@ export default function GameIntro({
       img.src = src;
     });
 
+    // Tampilkan sekuens Gerbang Logo Terbelah "Tirai Fajar 2027" + Sapaan Peni
+    // pada setiap muatan awal Beranda (kecuali prefers-reduced-motion / overlay SEO).
+    if (typeof window !== "undefined" && !initialPhaseOverride) {
+      const reduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!reduced) {
+        gateOpenedRef.current = false;
+        setGateStage("closed");
+        setProgress(0);
+        setPhase("dialog");
+        phaseRef.current = "dialog";
+        const autoOpenTimer = window.setTimeout(() => {
+          triggerWelcomeGateOpen(false);
+        }, 560);
+        timersRef.current.push(autoOpenTimer);
+      }
+    }
+
     return () => {
       cancelAnimationFrame(rafRef.current);
       clearPendingTimers();
       stopAudio();
     };
-  }, [clearPendingTimers, stopAudio]);
+  }, [clearPendingTimers, stopAudio, initialPhaseOverride, triggerWelcomeGateOpen]);
 
   useEffect(() => {
     if (submitSuccess && soundOnRef.current && !corporateSection) {
@@ -523,10 +589,21 @@ export default function GameIntro({
 
   const handleUnlockGreetingAudio = (e) => {
     e.stopPropagation();
+    cancelAnimationFrame(rafRef.current);
+    clearPendingTimers();
     setSoundOn(true);
     soundOnRef.current = true;
     setNeedsAudioUnlock(false);
-    playClip(GAME_INTRO_CONFIG.voiceClips.welcome, true);
+    setProgress(0);
+    setPhase("dialog");
+    phaseRef.current = "dialog";
+    fallbackStartRef.current = performance.now();
+    playClip(GAME_INTRO_CONFIG.voiceClips.welcome, true, () => {
+      cancelAnimationFrame(rafRef.current);
+      setProgress(0);
+      rafRef.current = requestAnimationFrame(tick);
+    });
+    rafRef.current = requestAnimationFrame(tick);
   };
 
   const handleResetToChoices = (e) => {
@@ -541,6 +618,13 @@ export default function GameIntro({
     setCorporateSection(null);
     setCorporateArticleId(null);
     setProgress(1);
+    if (isOverlayOnSeoRoute && onClearCompanionOverride) {
+      onClearCompanionOverride();
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+      return;
+    }
     setPhase("choices");
     if (onClearCompanionOverride) onClearCompanionOverride();
     if (onNavigate) {
@@ -601,13 +685,21 @@ export default function GameIntro({
     setPhase("dialog");
     phaseRef.current = "dialog";
     fallbackStartRef.current = performance.now();
-    playClip(GAME_INTRO_CONFIG.voiceClips.welcome, true);
+    playClip(GAME_INTRO_CONFIG.voiceClips.welcome, true, () => {
+      cancelAnimationFrame(rafRef.current);
+      setProgress(0);
+      rafRef.current = requestAnimationFrame(tick);
+    });
     rafRef.current = requestAnimationFrame(tick);
   };
 
   const toggleSound = (e) => {
     e.stopPropagation();
     if (needsAudioUnlock) {
+      if (phaseRef.current === "dialog" || phaseRef.current === "choices") {
+        handleUnlockGreetingAudio(e);
+        return;
+      }
       setSoundOn(true);
       soundOnRef.current = true;
       playClip(currentStepAudioClip(), true);
@@ -618,6 +710,16 @@ export default function GameIntro({
       soundOnRef.current = next;
       if (!next) {
         stopAudio();
+      } else if (phaseRef.current === "dialog") {
+        cancelAnimationFrame(rafRef.current);
+        setProgress(0);
+        fallbackStartRef.current = performance.now();
+        playClip(GAME_INTRO_CONFIG.voiceClips.welcome, true, () => {
+          cancelAnimationFrame(rafRef.current);
+          setProgress(0);
+          rafRef.current = requestAnimationFrame(tick);
+        });
+        rafRef.current = requestAnimationFrame(tick);
       } else {
         playClip(currentStepAudioClip(), true);
       }
@@ -702,6 +804,33 @@ export default function GameIntro({
     );
   }
 
+  const GOLD_MOTES = [
+    { top: "22%", left: "14%", size: 5, opacity: 0.36, delay: "0s" },
+    { top: "18%", left: "84%", size: 5, opacity: 0.34, delay: "1.6s" },
+    { top: "36%", left: "24%", size: 4, opacity: 0.30, delay: "3.1s" },
+    { top: "34%", left: "75%", size: 4, opacity: 0.32, delay: "2.4s" },
+    { top: "54%", left: "18%", size: 3, opacity: 0.28, delay: "4.2s" },
+    { top: "50%", left: "81%", size: 4, opacity: 0.28, delay: "0.9s" },
+    { top: "28%", left: "63%", size: 3, opacity: 0.38, delay: "3.7s" },
+    { top: "27%", left: "36%", size: 3, opacity: 0.38, delay: "2.0s" }
+  ];
+
+  const FESTIVE_RIBBONS = [
+    { left: "6%", top: "4%", w: 8, h: 16, bg: "#C59638", delay: "0s", dur: "7.2s" },
+    { left: "13%", top: "2%", w: 6, h: 14, bg: "#4C1D95", delay: "1.9s", dur: "8.1s" },
+    { left: "21%", top: "6%", w: 7, h: 14, bg: "#046C4E", delay: "3.6s", dur: "7.5s" },
+    { left: "28%", top: "3%", w: 6, h: 12, bg: "#D97706", delay: "5.1s", dur: "8.4s" },
+    { left: "71%", top: "3%", w: 6, h: 12, bg: "#D97706", delay: "0.8s", dur: "8.2s" },
+    { left: "78%", top: "5%", w: 7, h: 14, bg: "#046C4E", delay: "2.7s", dur: "7.4s" },
+    { left: "86%", top: "2%", w: 6, h: 14, bg: "#4C1D95", delay: "4.3s", dur: "7.9s" },
+    { left: "93%", top: "4%", w: 8, h: 16, bg: "#C59638", delay: "1.3s", dur: "7.1s" },
+    { left: "10%", top: "14%", w: 7, h: 7, bg: "#C59638", round: true, delay: "2.9s", dur: "6.8s" },
+    { left: "89%", top: "12%", w: 7, h: 7, bg: "#C59638", round: true, delay: "4.9s", dur: "6.9s" }
+  ];
+
+  const wizardStepNumber =
+    phase === "ask-profile" ? 1 : phase === "ask-loan" ? 2 : phase === "result" ? 3 : 0;
+
   return (
     <div
       data-testid="game-intro"
@@ -709,7 +838,9 @@ export default function GameIntro({
       role="main"
       aria-label="Pendamping Interaktif Layanan Pensiunan"
       onClick={phase === "dialog" ? handleStageTap : undefined}
-      className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden bg-[#F6F5F2] text-[#17223B]"
+      className={`lp-dawn-canvas relative flex w-full flex-col justify-between overflow-x-hidden text-[#152038] ${
+        isInteractiveStep ? "min-h-[100dvh]" : "h-[100dvh] min-h-[600px]"
+      }`}
     >
       <audio
         ref={audioRef}
@@ -722,7 +853,7 @@ export default function GameIntro({
       />
 
       {/* ====================================================================
-          GERBANG PEMBUKA LOGO RESMI (TERBELAH HALUS KIRI-KANAN SAAT LINK DIBUKA)
+          GERBANG PEMBUKA "TIRAI FAJAR 2027" (TERBELAH HALUS KIRI-KANAN)
           ==================================================================== */}
       {gateStage !== "done" && (
         <div
@@ -734,29 +865,37 @@ export default function GameIntro({
             gateStage === "opening" ? "pointer-events-none" : "cursor-pointer"
           }`}
         >
-          {/* Daun Gerbang Kiri — Membawa tepat 50% kiri logo resmi */}
+          {/* Daun Gerbang Kiri — Membawa tepat 50% kiri logo resmi + angka 2027 */}
           <div
-            className={`lp-welcome-gate-panel absolute inset-y-0 left-0 w-1/2 overflow-hidden bg-[#F6F5F2] ${
+            className={`lp-welcome-gate-panel absolute inset-y-0 left-0 w-1/2 overflow-hidden bg-[#F7F5F0] ${
               gateStage === "opening"
-                ? "lp-welcome-gate-left-open border-r border-[#351080]/12 shadow-[12px_0_36px_rgba(23,34,59,0.08)]"
-                : "border-r border-transparent"
+                ? "lp-welcome-gate-left-open border-r border-[#B68938]/75 shadow-[20px_0_50px_rgba(21,32,56,0.12)]"
+                : "border-r border-[#B68938]/30"
             }`}
           >
             <div className="pointer-events-none absolute right-0 top-1/2 flex -translate-y-1/2 translate-x-1/2 flex-col items-center">
               <img
                 src={SITE_CONTENT.brand.logoVertical}
                 alt="Layanan Pensiunan"
-                className="w-[clamp(196px,28vw,224px)] max-w-none select-none object-contain"
+                className="w-[clamp(192px,26vw,218px)] max-w-none select-none object-contain"
               />
+              {SEASONAL_THEME_2027.enabled && (
+                <div className="mt-4 flex flex-col items-center gap-2">
+                  <span className="block h-px w-12 bg-[#B68938]/65" aria-hidden="true" />
+                  <span className="pl-[0.34em] font-display text-[19px] font-semibold tracking-[0.34em] text-[#8C621C]">
+                    {SEASONAL_THEME_2027.year}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Daun Gerbang Kanan — Membawa tepat 50% kanan logo resmi */}
+          {/* Daun Gerbang Kanan — Membawa tepat 50% kanan logo resmi + angka 2027 */}
           <div
-            className={`lp-welcome-gate-panel absolute inset-y-0 right-0 w-1/2 overflow-hidden bg-[#F6F5F2] ${
+            className={`lp-welcome-gate-panel absolute inset-y-0 right-0 w-1/2 overflow-hidden bg-[#F7F5F0] ${
               gateStage === "opening"
-                ? "lp-welcome-gate-right-open border-l border-[#351080]/12 shadow-[-12px_0_36px_rgba(23,34,59,0.08)]"
-                : "border-l border-transparent"
+                ? "lp-welcome-gate-right-open border-l border-[#B68938]/75 shadow-[-20px_0_50px_rgba(21,32,56,0.12)]"
+                : "border-l border-[#B68938]/30"
             }`}
           >
             <div className="pointer-events-none absolute left-0 top-1/2 flex -translate-y-1/2 -translate-x-1/2 flex-col items-center">
@@ -764,79 +903,88 @@ export default function GameIntro({
                 src={SITE_CONTENT.brand.logoVertical}
                 alt=""
                 aria-hidden="true"
-                className="w-[clamp(196px,28vw,224px)] max-w-none select-none object-contain"
+                className="w-[clamp(192px,26vw,218px)] max-w-none select-none object-contain"
               />
+              {SEASONAL_THEME_2027.enabled && (
+                <div className="mt-4 flex flex-col items-center gap-2" aria-hidden="true">
+                  <span className="block h-px w-12 bg-[#B68938]/65" />
+                  <span className="pl-[0.34em] font-display text-[19px] font-semibold tracking-[0.34em] text-[#8C621C]">
+                    {SEASONAL_THEME_2027.year}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
       {/* ====================================================================
-          HEADER INSTITUSIONAL BERSIH (TANPA IKON DEKORATIF AI)
+          HEADER INSTITUSIONAL TENANG & CO-BRANDING PT KEN
           ==================================================================== */}
       <header
-        className={`relative z-40 w-full shrink-0 border-b border-[#17223B]/10 bg-white/90 backdrop-blur-sm transition-opacity duration-700 ${
+        className={`relative z-40 w-full shrink-0 border-b border-[#152038]/[0.09] bg-white/90 backdrop-blur-md transition-opacity duration-700 ${
           gateStage === "closed" ? "opacity-0" : "opacity-100"
         }`}
       >
-        <div className="mx-auto flex min-h-[60px] w-full max-w-[1200px] items-center justify-between gap-1.5 px-2.5 sm:min-h-[66px] sm:gap-4 sm:px-8">
+        <div className="mx-auto flex h-[56px] w-full max-w-[1180px] items-center justify-between gap-2 px-3.5 sm:h-[62px] sm:gap-4 sm:px-7">
           <button
             type="button"
             onClick={handleResetToChoices}
-            className="inline-flex min-h-[44px] shrink-0 items-center py-1 focus:outline-none"
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-2.5 py-1 focus:outline-none"
             title="Kembali ke Menu Pilihan Awal"
           >
             <img
               src={SITE_CONTENT.brand.logoHorizontal}
               alt="Layanan Pensiunan"
-              className="h-7 w-auto object-contain sm:h-8"
+              className="h-[26px] w-auto object-contain sm:h-[31px]"
+            />
+            <span className="hidden h-5 w-px bg-[#152038]/15 sm:inline-block" aria-hidden="true" />
+            <img
+              src={SITE_CONTENT.brand.logoPtKen}
+              alt="PT Kolaborasi Ekosistem Nusantara"
+              data-testid="header-pt-ken-logo"
+              className="hidden h-[25px] w-auto object-contain sm:block"
             />
           </button>
 
-          <div className="flex items-center gap-1 sm:gap-4">
+          <div className="flex items-center gap-1.5 sm:gap-5">
             <nav
               aria-label="Informasi Perusahaan"
-              className="flex items-center gap-0.5 text-[12.5px] font-bold text-[#17223B] sm:gap-2 sm:text-[14px]"
+              className="flex items-center gap-1 text-[12.5px] font-semibold text-[#152038]/85 sm:gap-5 sm:text-[14px] sm:font-medium"
             >
               <a
                 href="/tentang-kami"
                 onClick={(e) => openCorporatePage("profil", e)}
                 data-testid="open-company-profile-btn"
-                className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
+                className="inline-flex min-h-[40px] items-center rounded-lg px-1.5 transition-colors hover:text-[#351080] sm:px-0"
               >
                 <span className="hidden sm:inline">Tentang Kami</span>
                 <span className="sm:hidden">Profil</span>
               </a>
 
-              <span className="hidden h-3.5 w-[1px] bg-[#17223B]/20 sm:inline-block" aria-hidden="true" />
-
               <a
                 href="/panduan"
                 onClick={(e) => openCorporatePage("edukasi", e)}
                 data-testid="open-education-btn"
-                className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
+                className="inline-flex min-h-[40px] items-center rounded-lg px-1.5 transition-colors hover:text-[#351080] sm:px-0"
               >
                 Panduan
               </a>
-
-              <span className="hidden h-3.5 w-[1px] bg-[#17223B]/20 sm:inline-block" aria-hidden="true" />
 
               <a
                 href="/cabang"
                 onClick={(e) => openCorporatePage("cabang", e)}
                 data-testid="open-branches-btn"
-                className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
+                className="inline-flex min-h-[40px] items-center rounded-lg px-1.5 transition-colors hover:text-[#351080] sm:px-0"
               >
                 Cabang
               </a>
-
-              <span className="hidden h-3.5 w-[1px] bg-[#17223B]/20 sm:inline-block" aria-hidden="true" />
 
               <a
                 href="/tentang-kami#mitra"
                 onClick={(e) => openCorporatePage("mitra", e)}
                 data-testid="open-investor-btn"
-                className="inline-flex min-h-[42px] items-center rounded-lg px-1.5 transition-colors hover:bg-[#351080]/8 hover:text-[#351080] sm:min-h-[44px] sm:px-2.5"
+                className="inline-flex min-h-[40px] items-center rounded-lg px-1.5 transition-colors hover:text-[#351080] sm:px-0"
               >
                 Mitra
               </a>
@@ -848,18 +996,18 @@ export default function GameIntro({
               data-testid="mascot-voice-toggle"
               aria-pressed={soundOn && !needsAudioUnlock}
               title={soundOn ? "Matikan Suara Panduan" : "Nyalakan Suara Panduan"}
-              className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-bold transition-colors sm:min-h-[44px] sm:px-3 ${
+              className={`inline-flex h-[36px] min-w-[36px] items-center justify-center gap-1.5 rounded-lg border px-2 text-[13px] font-semibold transition-colors sm:px-3 ${
                 needsAudioUnlock
-                  ? "bg-[#078D67] text-white"
+                  ? "border-[#046C4E] bg-[#046C4E] text-white"
                   : soundOn
-                    ? "bg-[#351080]/12 text-[#351080] hover:bg-[#351080]/18"
-                    : "bg-[#F6F5F2] text-[#334155] lp-ring"
+                    ? "border-[#351080]/25 bg-[#351080]/10 text-[#351080] hover:bg-[#351080]/16"
+                    : "border-[#152038]/14 bg-[#F7F5F0] text-[#334155] hover:border-[#351080]/30 hover:text-[#351080]"
               }`}
             >
               {soundOn && !needsAudioUnlock ? (
-                <Volume2 className="h-4 w-4" />
+                <Volume2 className="h-4 w-4 shrink-0" />
               ) : (
-                <VolumeX className="h-4 w-4" />
+                <VolumeX className="h-4 w-4 shrink-0" />
               )}
               <span className="hidden md:inline">
                 {needsAudioUnlock ? "Dengar Suara" : soundOn ? "Suara Aktif" : "Suara"}
@@ -870,87 +1018,248 @@ export default function GameIntro({
       </header>
 
       {/* ====================================================================
-          MODE A: PEMBUKAAN & 4 PILIHAN AWAL (SILUET LOGO RESMI DI BELAKANG MASKOT)
+          MODE A: KONSEP AWAL PENI DI TENGAH + ORNAMEN SPESIAL TAHUN BARU 2027
+          - Peni & siluet perisai utuh di tengah di atas kartu dialog putih
+          - Ornamen garis tipis kuningan emas (bintang fajar + busur + angka 2027)
+          - Kartu dialog tetap ringkas agar Peni & perisai lega di 1366x640 maupun HP
           ==================================================================== */}
       {!isInteractiveStep ? (
-        <div className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-1 min-h-0 flex-col items-center justify-end px-3 pb-3 sm:px-6 sm:pb-5">
-          {/* Maskot + Siluet Logo Resmi Layanan Pensiunan di Belakangnya */}
+        <div className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-1 min-h-0 flex-col items-center justify-end px-3 pb-3 sm:px-6 sm:pb-4">
+          {/* ================================================================
+              ANIMASI ORNAMEN TAHUN BARU 2027 (DI PINGGIR & BELAKANG PENI)
+              - 2 kembang api garis halus mekar bergantian di kiri & kanan atas
+              - Pita & kilau kertas emas/indigo/emerald melayang lembut di sisi
+              - Otomatis nonaktif pada prefers-reduced-motion
+              ================================================================ */}
+          {SEASONAL_THEME_2027.enabled && (
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-0 top-0 z-[2] h-[64%] overflow-hidden transition-opacity duration-700 ${
+                gateStage === "closed" ? "opacity-0" : "opacity-100"
+              }`}
+            >
+              {/* Kembang Api Garis Halus — Sisi Kiri Atas */}
+              <svg
+                viewBox="0 0 180 180"
+                fill="none"
+                className="absolute left-2 top-3 w-[112px] select-none sm:left-6 sm:top-4 sm:w-[164px] lg:left-10 lg:w-[190px]"
+              >
+                <g className="lp-fw-rays">
+                  <line x1="90" y1="22" x2="90" y2="54" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="90" y1="126" x2="90" y2="158" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="22" y1="90" x2="54" y2="90" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="126" y1="90" x2="158" y2="90" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="42" y1="42" x2="64" y2="64" stroke="#4C1D95" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <line x1="116" y1="116" x2="138" y2="138" stroke="#4C1D95" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <line x1="138" y1="42" x2="116" y2="64" stroke="#046C4E" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <line x1="64" y1="116" x2="42" y2="138" stroke="#046C4E" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="90" cy="14" r="3" fill="#C59638" />
+                  <circle cx="166" cy="90" r="3" fill="#C59638" />
+                  <circle cx="14" cy="90" r="3" fill="#C59638" />
+                  <circle cx="90" cy="166" r="3" fill="#C59638" />
+                  <circle cx="36" cy="36" r="2.5" fill="#4C1D95" fillOpacity="0.7" />
+                  <circle cx="144" cy="36" r="2.5" fill="#046C4E" fillOpacity="0.7" />
+                  <circle cx="36" cy="144" r="2.5" fill="#046C4E" fillOpacity="0.7" />
+                  <circle cx="144" cy="144" r="2.5" fill="#4C1D95" fillOpacity="0.7" />
+                </g>
+                <circle
+                  cx="90"
+                  cy="90"
+                  r="48"
+                  stroke="#C59638"
+                  strokeWidth="1.3"
+                  strokeDasharray="4 7"
+                  className="lp-fw-ring"
+                />
+                <path
+                  d="M90 76 L93 87 L104 90 L93 93 L90 104 L87 93 L76 90 L87 87 Z"
+                  fill="#C59638"
+                  className="lp-ornament-sparkle"
+                />
+              </svg>
+
+              {/* Kembang Api Garis Halus — Sisi Kanan Atas (Bergantian Ritme) */}
+              <svg
+                viewBox="0 0 180 180"
+                fill="none"
+                className="absolute right-2 top-5 w-[104px] select-none sm:right-6 sm:top-6 sm:w-[154px] lg:right-10 lg:w-[182px]"
+              >
+                <g className="lp-fw-rays" style={{ animationDelay: "2.3s" }}>
+                  <line x1="90" y1="24" x2="90" y2="55" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="90" y1="125" x2="90" y2="156" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="24" y1="90" x2="55" y2="90" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="125" y1="90" x2="156" y2="90" stroke="#C59638" strokeWidth="2" strokeLinecap="round" />
+                  <line x1="44" y1="44" x2="65" y2="65" stroke="#046C4E" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <line x1="115" y1="115" x2="136" y2="136" stroke="#046C4E" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <line x1="136" y1="44" x2="115" y2="65" stroke="#4C1D95" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <line x1="65" y1="115" x2="44" y2="136" stroke="#4C1D95" strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="90" cy="15" r="3" fill="#C59638" />
+                  <circle cx="165" cy="90" r="3" fill="#C59638" />
+                  <circle cx="15" cy="90" r="3" fill="#C59638" />
+                  <circle cx="90" cy="165" r="3" fill="#C59638" />
+                </g>
+                <circle
+                  cx="90"
+                  cy="90"
+                  r="46"
+                  stroke="#C59638"
+                  strokeWidth="1.3"
+                  strokeDasharray="4 7"
+                  className="lp-fw-ring"
+                  style={{ animationDelay: "2.3s" }}
+                />
+                <path
+                  d="M90 77 L92.8 87.2 L103 90 L92.8 92.8 L90 103 L87.2 92.8 L77 90 L87.2 87.2 Z"
+                  fill="#C59638"
+                  className="lp-ornament-sparkle"
+                  style={{ animationDelay: "2.3s" }}
+                />
+              </svg>
+
+              {/* Pita & Kilau Tahun Baru Melayang Halus di Sayap Kiri & Kanan */}
+              {FESTIVE_RIBBONS.map((piece, idx) => (
+                <span
+                  key={idx}
+                  className="lp-confetti-piece absolute"
+                  style={{
+                    left: piece.left,
+                    top: piece.top,
+                    width: `${piece.w}px`,
+                    height: `${piece.h}px`,
+                    backgroundColor: piece.bg,
+                    borderRadius: piece.round ? "9999px" : "2px",
+                    animationDelay: piece.delay,
+                    animationDuration: piece.dur
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Maskot + Siluet Perisai Resmi + Numeral Halus "2027" Berkilau di Belakang Peni */}
           <div
             data-testid="welcome-lobby-stage"
-            className="pointer-events-none relative z-10 -mb-9 flex w-full flex-1 min-h-[240px] items-end justify-center pt-1 transition-all duration-500 ease-out sm:-mb-9"
+            className="pointer-events-none relative z-10 -mb-8 flex w-full flex-1 min-h-[210px] items-end justify-center overflow-hidden pt-2 transition-all duration-500 ease-out sm:-mb-9"
           >
-            {/* Siluet Logo Aplikasi Resmi — Halus & Nyaman di Mata */}
+            {/* Halo Fajar Lembut di Tengah */}
+            <div
+              className="lp-dawn-halo pointer-events-none absolute left-1/2 top-1/2 z-0 h-[280px] w-[280px] -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-[400px] sm:w-[400px]"
+              aria-hidden="true"
+            />
+
+            {/* Numeral Arsitektural "2027" Berkilau Lembut — Mengapit Peni Kiri-Kanan */}
+            {SEASONAL_THEME_2027.enabled && (
+              <div
+                aria-hidden="true"
+                className={`lp-year-shimmer pointer-events-none absolute left-1/2 top-[12%] z-[1] select-none whitespace-nowrap font-display text-[112px] font-extrabold leading-[0.88] tracking-[0.06em] sm:top-[10%] sm:text-[156px] lg:text-[184px] ${
+                  gateStage === "closed" ? "opacity-0" : "opacity-100"
+                }`}
+              >
+                {SEASONAL_THEME_2027.year}
+              </div>
+            )}
+
+            {/* Siluet Perisai Resmi — Skala Mengikuti Tinggi Stage (0% Terpotong di 1366x640!) */}
             <img
               src={SITE_CONTENT.brand.logoSilhouette}
               alt=""
               aria-hidden="true"
               data-testid="logo-backdrop-silhouette"
-              className={`pointer-events-none absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-1/2 select-none object-contain transition-all duration-700 ${
-                gateStage === "closed" ? "scale-95 opacity-0" : "scale-100 opacity-[0.075]"
-              } ${
-                phase === "dialog"
-                  ? "w-[330px] sm:w-[440px] lg:w-[480px]"
-                  : "w-[260px] sm:w-[370px] lg:w-[410px]"
+              className={`pointer-events-none absolute bottom-[12%] left-1/2 z-[2] h-[78%] max-h-[370px] w-auto -translate-x-1/2 select-none object-contain transition-all duration-700 ${
+                gateStage === "closed" ? "scale-95 opacity-0" : "scale-100 opacity-[0.072]"
               }`}
             />
 
+            {/* Partikel Kilau Fajar Kuningan Lembut (Auto-Off di Reduced Motion) */}
+            {SEASONAL_THEME_2027.enabled &&
+              GOLD_MOTES.map((mote, idx) => (
+                <span
+                  key={idx}
+                  aria-hidden="true"
+                  className="lp-gold-mote pointer-events-none absolute z-[3]"
+                  style={{
+                    top: mote.top,
+                    left: mote.left,
+                    width: `${mote.size}px`,
+                    height: `${mote.size}px`,
+                    opacity: mote.opacity,
+                    animationDelay: mote.delay
+                  }}
+                />
+              ))}
+
+            {/* 1 Elemen <img> Tunggal Peni — Bebas Ghosting & Proporsional di Semua Layar */}
             <div
-              className={`lp-welcome-mascot-reveal relative z-10 h-full ${
+              className={`lp-welcome-mascot-reveal relative z-10 flex h-[95%] items-end justify-center ${
                 gateStage === "closed"
                   ? "translate-y-5 scale-[0.94] opacity-0"
                   : "translate-y-0 scale-100 opacity-100"
               } ${
                 phase === "dialog"
-                  ? "max-h-[670px] sm:max-h-[610px]"
-                  : "max-h-[470px] sm:max-h-[510px]"
+                  ? "max-h-[560px] sm:max-h-[590px]"
+                  : "max-h-[450px] sm:max-h-[490px]"
               }`}
             >
               <img
-                src={GAME_INTRO_CONFIG.poseGreeting}
-                alt="Konsultan Layanan Pensiunan menyambut Bapak dan Ibu"
-                data-testid={usePointingPose ? undefined : "mascot-pose-img"}
-                className={`lp-intro-mascot h-full w-auto max-w-none object-contain object-bottom transition-opacity duration-500 ${
-                  usePointingPose ? "opacity-0" : "opacity-100"
-                }`}
-              />
-              <img
-                src={GAME_INTRO_CONFIG.posePointing}
-                alt="Konsultan Layanan Pensiunan memandu pilihan Bapak dan Ibu"
-                data-testid={usePointingPose ? "mascot-pose-img" : undefined}
-                className={`lp-intro-mascot absolute inset-0 h-full w-auto max-w-none object-contain object-bottom transition-opacity duration-500 ${
-                  usePointingPose ? "opacity-100" : "opacity-0"
-                }`}
+                key={usePointingPose ? "mode-a-point" : "mode-a-greet"}
+                src={usePointingPose ? GAME_INTRO_CONFIG.posePointing : GAME_INTRO_CONFIG.poseGreeting}
+                alt={
+                  usePointingPose
+                    ? "Peni — Pendamping Layanan Pensiunan memandu pilihan Bapak dan Ibu"
+                    : "Peni — Pendamping Layanan Pensiunan menyambut Bapak dan Ibu di Tahun Baru 2027"
+                }
+                data-testid="mascot-pose-img"
+                className="lp-intro-mascot lp-fade-in block h-full w-auto max-w-none object-contain object-bottom"
               />
             </div>
           </div>
 
-          {/* Kartu Dialog & 4 Pilihan — Muncul lembut setelah gerbang logo terbuka */}
+          {/* Kartu Dialog Putih Konsep Awal + Garis Aksen Kuningan Tahun Baru 2027 */}
           <div
             data-testid="intro-dialog"
             onClick={(e) => e.stopPropagation()}
-            className={`relative z-20 w-full max-w-[760px] shrink-0 rounded-[20px] bg-white p-4 shadow-[0_18px_44px_-18px_rgba(23,34,59,0.18)] lp-ring-strong transition-all duration-700 sm:p-5 ${
+            className={`relative z-20 w-full max-w-[760px] shrink-0 rounded-[20px] border-t-[2px] border-t-[#B68938]/60 bg-white p-3.5 shadow-[0_18px_44px_-18px_rgba(21,32,56,0.18)] lp-ring-strong transition-all duration-700 sm:px-5 sm:py-4 ${
               gateStage === "closed"
                 ? "translate-y-5 opacity-0"
                 : "translate-y-0 opacity-100"
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                data-testid="voice-status-pill"
-                className="text-[12.5px] font-bold uppercase tracking-[0.12em] text-[#351080]"
-              >
-                {GAME_INTRO_CONFIG.speakerName}
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  data-testid="voice-status-pill"
+                  className="text-[12.5px] font-bold text-[#351080]"
+                >
+                  {GAME_INTRO_CONFIG.speakerName}
+                </span>
+                {SEASONAL_THEME_2027.enabled && (
+                  <>
+                    <span className="text-[#152038]/25" aria-hidden="true">
+                      ·
+                    </span>
+                    <span
+                      data-testid="new-year-2027-ribbon"
+                      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8C621C]"
+                    >
+                      <span
+                        className="inline-block h-[1.5px] w-3.5 bg-[#B68938]"
+                        aria-hidden="true"
+                      />
+                      <span>{SEASONAL_THEME_2027.editionLabel}</span>
+                    </span>
+                  </>
+                )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {(!soundOn || needsAudioUnlock) && phase === "dialog" && (
                   <button
                     type="button"
                     data-testid="mobile-unlock-audio-btn"
                     onClick={handleUnlockGreetingAudio}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#078D67] px-3 py-1.5 text-[13px] font-bold text-white transition-colors hover:bg-[#056C4F]"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#046C4E] px-3 py-1 text-[12.5px] font-bold text-white transition-colors hover:bg-[#03543F]"
                   >
-                    <Volume2 className="h-4 w-4" />
+                    <Volume2 className="h-3.5 w-3.5" />
                     <span>Dengar Sapaan</span>
                   </button>
                 )}
@@ -959,7 +1268,7 @@ export default function GameIntro({
                   type="button"
                   onClick={handleReplaySpeech}
                   data-testid="replay-voice-btn"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-semibold text-[#334155] hover:bg-[#351080]/8 hover:text-[#351080]"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-[#334155] hover:bg-[#351080]/8 hover:text-[#351080]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Ulangi Sapaan</span>
@@ -967,12 +1276,12 @@ export default function GameIntro({
               </div>
             </div>
 
-            <div className="mt-2 flex items-center justify-between gap-3">
+            <div className="mt-1.5 flex items-center justify-between gap-3">
               <p
                 key={phase === "dialog" ? `dlg-${currentPageIdx}` : "choices-prompt"}
                 data-testid="mascot-speech-text"
                 aria-live="polite"
-                className="lp-fade-in font-display text-[16px] font-semibold leading-[1.48] text-[#17223B] sm:text-[18px]"
+                className="lp-fade-in font-display text-[15.5px] font-bold leading-[1.42] text-[#152038] sm:text-[17.5px]"
               >
                 {companionSpeech}
               </p>
@@ -982,15 +1291,16 @@ export default function GameIntro({
                   type="button"
                   data-testid="open-gate-btn"
                   onClick={handleStageTap}
-                  className="inline-flex min-h-[42px] shrink-0 items-center rounded-lg bg-[#351080] px-4 py-2 text-[14px] font-bold text-white transition-colors hover:bg-[#5720B8]"
+                  className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-lg bg-[#351080] px-4 py-2 text-[13.5px] font-bold text-white transition-colors hover:bg-[#290C66]"
                 >
-                  Lanjut →
+                  <span>Lanjut</span>
+                  <ArrowRight className="h-4 w-4" />
                 </button>
               )}
             </div>
 
             {phase === "choices" && (
-              <div className="mt-3">
+              <div className="mt-2.5">
                 <div
                   data-testid="intent-menu-grid"
                   className="grid grid-cols-1 gap-2 sm:grid-cols-2"
@@ -1002,12 +1312,12 @@ export default function GameIntro({
                       data-testid={`intent-card-${item.id}`}
                       onClick={() => handleSelectMenu(item)}
                       style={{ animationDelay: `${0.03 + idx * 0.05}s` }}
-                      className="lp-intro-choice group flex min-h-[52px] items-center gap-3 rounded-xl bg-[#F6F5F2] px-3.5 py-2.5 text-left transition-all hover:bg-white lp-ring hover:ring-2 hover:ring-[#351080]"
+                      className="lp-intro-choice group flex min-h-[48px] items-center gap-2.5 rounded-xl bg-[#F7F5F0] px-3.5 py-2 text-left transition-all hover:bg-white lp-ring hover:ring-2 hover:ring-[#351080]"
                     >
-                      <span className="w-5 shrink-0 font-display text-[14px] font-bold text-[#351080]">
+                      <span className="w-5 shrink-0 font-display text-[13.5px] font-bold text-[#8C621C] group-hover:text-[#351080]">
                         {idx + 1}.
                       </span>
-                      <span className="flex-1 text-[13.5px] font-bold leading-snug text-[#17223B] sm:text-[14px]">
+                      <span className="flex-1 text-[13.5px] font-bold leading-snug text-[#152038] sm:text-[14px]">
                         {item.introLabel || item.title}
                       </span>
                       <ArrowRight className="h-4 w-4 shrink-0 text-[#351080] transition-transform group-hover:translate-x-0.5" />
@@ -1015,16 +1325,16 @@ export default function GameIntro({
                   ))}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#17223B]/10 pt-2.5 text-[12px]">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#152038]/10 pt-2 text-[12px]">
                   <span className="text-[#475569]">
                     <a
                       href="/tentang-kami"
                       onClick={(e) => openCorporatePage("profil", e)}
                       className="font-bold text-[#351080] hover:underline"
                     >
-                      Tentang Kami
+                      Tentang PT KEN
                     </a>
-                    {" • "}
+                    {" · "}
                     <a
                       href="/panduan"
                       onClick={(e) => openCorporatePage("edukasi", e)}
@@ -1032,7 +1342,7 @@ export default function GameIntro({
                     >
                       Panduan
                     </a>
-                    {" • "}
+                    {" · "}
                     <a
                       href="/cabang"
                       onClick={(e) => openCorporatePage("cabang", e)}
@@ -1040,18 +1350,12 @@ export default function GameIntro({
                     >
                       Cabang
                     </a>
-                    {" • "}
+                    {" · "}
                     <a
-                      href="/kredit-prapensiun"
-                      onClick={(e) => {
-                        if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                          e.preventDefault();
-                          onNavigate("/kredit-prapensiun");
-                        }
-                      }}
-                      className="font-bold text-[#351080] hover:underline"
+                      href="#ringkasan-layanan"
+                      className="font-semibold text-[#475569] hover:text-[#351080] hover:underline"
                     >
-                      Prapensiun
+                      Ringkasan ↓
                     </a>
                   </span>
 
@@ -1059,7 +1363,7 @@ export default function GameIntro({
                     type="button"
                     data-testid="switch-full-calculator"
                     onClick={() => handleSelectMenu(MASCOT_INTENT_MENUS[0])}
-                    className="font-bold text-[#078D67] hover:underline"
+                    className="inline-flex min-h-[32px] items-center font-bold text-[#046C4E] hover:underline"
                   >
                     Mulai Hitung Sekarang →
                   </button>
@@ -1070,7 +1374,7 @@ export default function GameIntro({
         </div>
       ) : (
         /* ==================================================================
-           MODE B: PENDAMPINGAN INTERAKTIF (MASKOT + SILUET LOGO RESMI DI BELAKANGNYA)
+           MODE B: PENDAMPINGAN INTERAKTIF (1 IMG MASKOT BEBAS GHOSTING)
            ================================================================== */
         <div className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-1 items-start px-3 pt-1 sm:px-8 lg:items-end">
           <div className="grid w-full grid-cols-1 items-end gap-0 lg:grid-cols-12 lg:gap-8">
@@ -1084,39 +1388,51 @@ export default function GameIntro({
                 alt=""
                 aria-hidden="true"
                 data-testid="logo-backdrop-silhouette"
-                className="pointer-events-none absolute left-1/2 top-1/2 z-0 w-[210px] -translate-x-1/2 -translate-y-1/2 select-none object-contain opacity-[0.07] sm:w-[250px] lg:w-[420px]"
+                className="pointer-events-none absolute left-1/2 top-1/2 z-0 w-[210px] -translate-x-1/2 -translate-y-1/2 select-none object-contain opacity-[0.07] sm:w-[250px] lg:w-[400px]"
               />
 
-              <div className="relative z-10 h-[260px] sm:h-[290px] lg:h-[78dvh] lg:max-h-[680px]">
+              <div className="relative z-10 h-[250px] sm:h-[280px] lg:h-[78dvh] lg:max-h-[640px]">
                 <img
-                  src={GAME_INTRO_CONFIG.poseGreeting}
-                  alt="Konsultan Layanan Pensiunan menyambut Bapak dan Ibu"
-                  data-testid={usePointingPose ? undefined : "mascot-pose-img"}
-                  className={`h-full w-auto max-w-none object-contain object-bottom drop-shadow-[0_18px_32px_rgba(23,34,59,0.12)] transition-opacity duration-500 ${
-                    usePointingPose ? "opacity-0" : "opacity-100"
-                  }`}
-                />
-                <img
-                  src={GAME_INTRO_CONFIG.posePointing}
-                  alt="Konsultan Layanan Pensiunan memandu langkah Bapak dan Ibu"
-                  data-testid={usePointingPose ? "mascot-pose-img" : undefined}
-                  className={`absolute inset-0 h-full w-auto max-w-none object-contain object-bottom drop-shadow-[0_18px_32px_rgba(23,34,59,0.12)] transition-opacity duration-500 ${
-                    usePointingPose ? "opacity-100" : "opacity-0"
-                  }`}
+                  key={usePointingPose ? "mode-b-point" : "mode-b-greet"}
+                  src={usePointingPose ? GAME_INTRO_CONFIG.posePointing : GAME_INTRO_CONFIG.poseGreeting}
+                  alt={
+                    usePointingPose
+                      ? "Peni — Pendamping Layanan Pensiunan memandu langkah Bapak dan Ibu"
+                      : "Peni — Pendamping Layanan Pensiunan menyambut Bapak dan Ibu"
+                  }
+                  data-testid="mascot-pose-img"
+                  className="lp-fade-in h-full w-auto max-w-none object-contain object-bottom drop-shadow-[0_18px_32px_rgba(21,32,56,0.12)]"
                 />
               </div>
             </div>
 
-            {/* KOLOM KANAN (7 COLS): PANEL LANGKAH BERSIH */}
+            {/* KOLOM KANAN (7 COLS): PANEL LANGKAH BERSIH + INDIKATOR PROGRES KUNINGAN */}
             <div className="relative z-20 pb-4 sm:pb-6 lg:col-span-7 lg:self-center lg:pb-10">
               <div
                 data-testid="intro-dialog"
-                className="lp-intro-dialog-up rounded-[20px] bg-white p-5 shadow-[0_18px_44px_-18px_rgba(23,34,59,0.16)] lp-ring-strong sm:p-7"
+                className="lp-intro-dialog-up rounded-[20px] bg-white p-5 shadow-[0_18px_44px_-18px_rgba(21,32,56,0.16)] lp-ring-strong sm:p-7"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#17223B]/10 pb-3.5">
+                {wizardStepNumber > 0 && (
+                  <div className="mb-3.5 flex gap-1.5" aria-hidden="true">
+                    {[1, 2, 3].map((step) => (
+                      <span
+                        key={step}
+                        className={`h-[3px] flex-1 rounded-full transition-colors duration-300 ${
+                          step < wizardStepNumber
+                            ? "bg-[#B68938]"
+                            : step === wizardStepNumber
+                              ? "bg-[#351080]"
+                              : "bg-[#152038]/12"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#152038]/10 pb-3.5">
                   <div
                     data-testid="voice-status-pill"
-                    className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#351080]"
+                    className="text-[12.5px] font-bold text-[#351080]"
                   >
                     {submitSuccess
                       ? "Nomor Antrean Cabang"
@@ -1135,10 +1451,10 @@ export default function GameIntro({
                     type="button"
                     onClick={handleResetToChoices}
                     data-testid="touch-mascot-start"
-                    className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#17223B]/65 hover:text-[#351080]"
+                    className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#17223B]/75 hover:text-[#351080]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    <span>Menu Awal</span>
+                    <span>{isOverlayOnSeoRoute ? "Kembali ke Halaman" : "Menu Awal"}</span>
                   </button>
                 </div>
 
@@ -1299,7 +1615,7 @@ export default function GameIntro({
                           {prapenAnalysis?.valid && prapenAnalysis.monthsToRetirement > 0 && (
                             <span
                               data-testid="prapen-remaining-badge"
-                              className="rounded-md bg-[#078D67]/12 px-2 py-0.5 text-[11.5px] font-bold text-[#078D67]"
+                              className="rounded-md bg-[#046C4E]/12 px-2 py-0.5 text-[11.5px] font-bold text-[#046C4E]"
                             >
                               Sisa Dinas: {prapenAnalysis.remainingLabel}
                             </span>
@@ -1380,7 +1696,7 @@ export default function GameIntro({
                         type="button"
                         data-testid="guided-next-step-1"
                         onClick={handleAdvanceToLoan}
-                        className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#351080] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#5720B8]"
+                        className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#351080] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#290C66]"
                       >
                         <span>Lanjut Pilih Jumlah Dana</span>
                         <ArrowRight className="h-4 w-4 shrink-0" />
@@ -1553,7 +1869,7 @@ export default function GameIntro({
                           setPhase("result");
                           pushHistoryView("result", null, null, null);
                         }}
-                        className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#078D67] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#056C4F]"
+                        className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#046C4E] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#03543F]"
                       >
                         <span>Lihat Hasil Hitungan Saya</span>
                         <ArrowRight className="h-4 w-4 shrink-0" />
@@ -1582,7 +1898,7 @@ export default function GameIntro({
                           type="button"
                           data-testid="apply-safe-suggestion-btn"
                           onClick={onApplySafeSuggestion}
-                          className="rounded-lg bg-[#351080] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#5720B8]"
+                          className="rounded-lg bg-[#351080] px-3 py-1.5 text-[12px] font-bold text-white hover:bg-[#290C66]"
                         >
                           Sesuaikan ke Cicilan Aman
                         </button>
@@ -1596,7 +1912,7 @@ export default function GameIntro({
                         </div>
                         <div
                           data-testid="calc-remaining-salary"
-                          className="mt-1 font-display text-[26px] font-extrabold text-[#078D67] tabular-nums"
+                          className="mt-1 font-display text-[26px] font-extrabold text-[#046C4E] tabular-nums"
                         >
                           ± {formatRupiah(estimate.remainingSalary)}
                         </div>
@@ -1650,7 +1966,7 @@ export default function GameIntro({
                     {selectedGoalId === "takeover" && estimate.estimatedMonthlySaving > 0 && (
                       <div
                         data-testid="takeover-saving-box"
-                        className="rounded-xl border border-[#078D67]/25 bg-[#078D67]/8 px-3.5 py-2.5 text-[13px] font-semibold text-[#056C4F]"
+                        className="rounded-xl border border-[#046C4E]/25 bg-[#046C4E]/8 px-3.5 py-2.5 text-[13px] font-semibold text-[#03543F]"
                       >
                         Perkiraan cicilan lebih ringan ±{" "}
                         <strong>{formatRupiah(estimate.estimatedMonthlySaving)}/bulan</strong>{" "}
@@ -1662,7 +1978,7 @@ export default function GameIntro({
                       <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#E2E6F0]">
                         <div
                           style={{ width: `${estimate.walletRemainingBarPct}%` }}
-                          className="bg-[#078D67] transition-all duration-500"
+                          className="bg-[#046C4E] transition-all duration-500"
                         />
                         <div
                           style={{ width: `${100 - estimate.walletRemainingBarPct}%` }}
@@ -1670,7 +1986,7 @@ export default function GameIntro({
                         />
                       </div>
                       <div className="mt-1.5 flex justify-between text-[12px] font-semibold">
-                        <span className="text-[#078D67]">
+                        <span className="text-[#046C4E]">
                           Sisa Gaji di Tangan ({estimate.remainingRatioPct}%)
                         </span>
                         <span className="text-[#351080]">
@@ -1712,7 +2028,7 @@ export default function GameIntro({
                         type="button"
                         data-testid="open-lead-form-btn"
                         onClick={() => handleOpenLeadStep(null, "simulasi")}
-                        className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#078D67] px-5 text-[15px] font-bold text-white hover:bg-[#056C4F]"
+                        className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#046C4E] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#03543F]"
                       >
                         <span>Minta Petugas Hitungkan Terima Bersih (Gratis)</span>
                         <ArrowRight className="h-4 w-4" />
@@ -1742,7 +2058,7 @@ export default function GameIntro({
                         className="lp-fade-in space-y-3.5 rounded-2xl bg-[#F6F5F2] p-4 lp-ring sm:p-5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#078D67]">
+                          <span className="text-[12px] font-semibold text-[#046C4E]">
                             Kantor Cabang Resmi Aktif
                           </span>
                           <span className="text-[12px] font-bold text-[#351080]">
@@ -1782,7 +2098,7 @@ export default function GameIntro({
                             onClick={() =>
                               handleOpenLeadStep(selectedBranchInfo.city, "konsultasi-cabang")
                             }
-                            className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#078D67] px-4 text-[14px] font-bold text-white transition-colors hover:bg-[#056C4F]"
+                            className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#046C4E] px-4 py-2 text-[14px] font-bold text-white transition-colors hover:bg-[#03543F]"
                           >
                             <span>
                               Minta Petugas {selectedBranchInfo.label} Menghubungi Saya
@@ -1800,7 +2116,7 @@ export default function GameIntro({
                               pushHistoryView("ask-profile", null, selectedBranchInfo.city, null);
                               playClip(GAME_INTRO_CONFIG.voiceClips.profile);
                             }}
-                            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#351080] px-4 text-[13.5px] font-bold text-white transition-colors hover:bg-[#5720B8]"
+                            className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#351080] px-4 py-2 text-[13.5px] font-bold text-white transition-colors hover:bg-[#290C66]"
                           >
                             <span>Hitung Simulasi Dulu</span>
                           </button>
@@ -1890,7 +2206,7 @@ export default function GameIntro({
                               >
                                 <div className="flex w-full items-center justify-between gap-2">
                                   <span className="inline-flex items-center gap-1.5 font-display text-[14px] font-bold text-[#17223B] group-hover:text-[#351080]">
-                                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#078D67]" />
+                                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#046C4E]" />
                                     <span>{item.label}</span>
                                   </span>
                                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#351080] opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
@@ -1951,8 +2267,8 @@ export default function GameIntro({
                         data-testid="public-lead-success"
                         className="space-y-4 border-t border-[#17223B]/10 pt-4"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#078D67] px-4 py-3 text-white">
-                          <span className="font-display text-[14px] font-bold uppercase tracking-wider">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#046C4E] px-4 py-3 text-white">
+                          <span className="font-display text-[14px] font-bold">
                             Nomor Antrean Cabang
                           </span>
                           <span className="rounded-md bg-white/20 px-3 py-0.5 text-[13px] font-bold tabular-nums">
@@ -1961,7 +2277,7 @@ export default function GameIntro({
                         </div>
 
                         <div className="flex items-start gap-3">
-                          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#078D67]" />
+                          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#046C4E]" />
                           <div>
                             <div className="font-display text-[18px] font-bold text-[#17223B]">
                               Terima kasih, Bapak/Ibu {submitSuccess.visitorName}
@@ -2006,7 +2322,7 @@ export default function GameIntro({
                           <button
                             type="button"
                             onClick={handleResetToChoices}
-                            className="inline-flex h-11 items-center rounded-xl bg-[#351080] px-5 text-[14px] font-bold text-white hover:bg-[#5720B8]"
+                            className="inline-flex h-11 items-center rounded-xl bg-[#351080] px-5 text-[14px] font-bold text-white hover:bg-[#290C66]"
                           >
                             Selesai &amp; Kembali ke Menu Awal
                           </button>
@@ -2022,10 +2338,10 @@ export default function GameIntro({
                         {referralAdvisor && (
                           <div
                             data-testid="public-referral-advisor-badge"
-                            className="flex items-center justify-between gap-2 rounded-xl border border-[#078D67]/30 bg-[#078D67]/8 px-3.5 py-2.5 text-[13px] text-[#17223B]"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#046C4E]/30 bg-[#046C4E]/8 px-3.5 py-2.5 text-[13px] text-[#17223B]"
                           >
                             <div>
-                              <span className="block text-[11px] font-bold uppercase tracking-wider text-[#078D67]">
+                              <span className="block text-[11.5px] font-semibold text-[#046C4E]">
                                 Konsultan Pendamping Resmi Anda
                               </span>
                               <span className="font-bold text-[#17223B]">
@@ -2035,7 +2351,7 @@ export default function GameIntro({
                                 <span className="text-[#475569]"> • Cabang {referralAdvisor.branch}</span>
                               )}
                             </div>
-                            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#078D67]" />
+                            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#046C4E]" />
                           </div>
                         )}
 
@@ -2171,7 +2487,7 @@ export default function GameIntro({
                                 if (e.target.checked && submitError) setSubmitError("");
                               }}
                               required
-                              className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#351080]/40 accent-[#078D67]"
+                              className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#351080]/40 accent-[#046C4E]"
                             />
                             <span>
                               Saya menyetujui pengolahan data kontak dan estimasi simulasi saya
@@ -2184,7 +2500,7 @@ export default function GameIntro({
                                   e.stopPropagation();
                                   setShowPdpModal(true);
                                 }}
-                                className="font-bold text-[#351080] underline decoration-[#351080]/50 underline-offset-2 hover:text-[#5720B8]"
+                                className="inline p-0 text-left font-bold text-[#351080] underline decoration-[#351080]/50 underline-offset-2 hover:text-[#290C66]"
                               >
                                 Pemberitahuan Privasi &amp; Pelindungan Data Pribadi (UU No. 27
                                 Tahun 2022)
@@ -2198,12 +2514,20 @@ export default function GameIntro({
                           <button
                             type="button"
                             onClick={() => {
+                              if (
+                                isOverlayOnSeoRoute &&
+                                inquiryMode === "konsultasi-cabang" &&
+                                onClearCompanionOverride
+                              ) {
+                                onClearCompanionOverride();
+                                return;
+                              }
                               const prevPhase =
                                 inquiryMode === "konsultasi-cabang" ? "branch-picker" : "result";
                               setPhase(prevPhase);
                               pushHistoryView(prevPhase, null, selectedBranchCity, null);
                             }}
-                            className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-[#F6F5F2] px-4 text-[14px] font-bold text-[#17223B] lp-ring"
+                            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#F6F5F2] px-4 py-2.5 text-[14px] font-bold text-[#17223B] lp-ring"
                           >
                             <ArrowLeft className="h-4 w-4" />
                             <span>Kembali</span>
@@ -2213,7 +2537,7 @@ export default function GameIntro({
                             type="submit"
                             disabled={submitting}
                             data-testid="submit-public-lead"
-                            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#078D67] px-5 text-[15px] font-bold text-white hover:bg-[#056C4F] disabled:opacity-60"
+                            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#046C4E] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#03543F] disabled:opacity-60"
                           >
                             <span>
                               {submitting
@@ -2253,7 +2577,7 @@ export default function GameIntro({
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#078D67]">
+                <p className="text-[12px] font-semibold text-[#046C4E]">
                   Kepatuhan UU No. 27 Tahun 2022 (UU PDP)
                 </p>
                 <h2
@@ -2325,7 +2649,7 @@ export default function GameIntro({
                   if (submitError) setSubmitError("");
                   setShowPdpModal(false);
                 }}
-                className="inline-flex h-11 items-center justify-center rounded-xl bg-[#078D67] px-5 text-[13.5px] font-bold text-white hover:bg-[#056C4F]"
+                className="inline-flex h-11 items-center justify-center rounded-xl bg-[#046C4E] px-5 text-[13.5px] font-bold text-white hover:bg-[#03543F]"
               >
                 Saya Mengerti &amp; Setuju
               </button>

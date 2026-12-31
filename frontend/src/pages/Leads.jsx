@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
   MapPin,
   ArrowLeftRight,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg } from "../lib/api";
@@ -58,6 +59,7 @@ import LeadContactCell, {
 import CityDatabaseModal from "../components/leads/CityDatabaseModal";
 import AutoDistributeModal from "../components/leads/AutoDistributeModal";
 import ReferralLinkCard from "../components/leads/ReferralLinkCard";
+import DeleteLeadsDialog from "../components/leads/DeleteLeadsDialog";
 
 const ALL = "__all";
 
@@ -717,6 +719,7 @@ export default function Leads({ defaultTab = "leads" }) {
   const [openId, setOpenId] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [deleteTargets, setDeleteTargets] = useState([]);
   const [cityModalOpen, setCityModalOpen] = useState(false);
   const [autoDistOpen, setAutoDistOpen] = useState(false);
 
@@ -793,6 +796,21 @@ export default function Leads({ defaultTab = "leads" }) {
                 <UserPlus className="mr-2 h-4 w-4" />
                 Tugaskan ({selected.length})
               </Button>
+              {isCentral && (
+                <Button
+                  variant="outline"
+                  disabled={!selected.length}
+                  onClick={() => {
+                    const picked = items.filter((x) => selected.includes(x.id));
+                    if (picked.length) setDeleteTargets(picked);
+                  }}
+                  className="h-10 border-red-200 bg-red-50/70 text-red-700 font-semibold hover:bg-red-100 hover:text-red-800 disabled:border-slate-200 disabled:bg-white disabled:text-slate-400"
+                  data-testid="bulk-delete-leads-button"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Hapus Terpilih ({selected.length})
+                </Button>
+              )}
               <CtaButton onClick={() => setFormOpen(true)} className="h-10" data-testid="add-lead-button">
                 <Plus className="mr-2 h-4 w-4" />
                 Tambah Leads
@@ -1018,11 +1036,12 @@ export default function Leads({ defaultTab = "leads" }) {
                   {admin && <TableHead>Ditugaskan Ke</TableHead>}
                   <TableHead>Follow-up</TableHead>
                   <TableHead>Gaji Pensiun</TableHead>
+                  {isCentral && <TableHead className="text-right">Aksi</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data === null ? (
-                  <TableSkeleton rows={8} cols={admin ? 8 : 7} />
+                  <TableSkeleton rows={8} cols={isCentral ? 9 : admin ? 8 : 7} />
                 ) : (
                   items.map((l) => (
                     <TableRow
@@ -1073,6 +1092,31 @@ export default function Leads({ defaultTab = "leads" }) {
                       <TableCell className="font-medium text-slate-900 lp-num">
                         {l.pension_salary ? rp(l.pension_salary) : "-"}
                       </TableCell>
+                      {isCentral && (
+                        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                          <span
+                            className="inline-block"
+                            title={
+                              l.can_delete === false
+                                ? l.delete_protection_reason || "Lead terproteksi dan tidak dapat dihapus."
+                                : "Hapus permanen data uji / spam"
+                            }
+                          >
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={l.can_delete === false}
+                              onClick={() => setDeleteTargets([l])}
+                              className="h-8 border-red-200 bg-white px-2.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 hover:text-red-800 disabled:border-slate-200 disabled:text-slate-400"
+                              data-testid={`delete-lead-btn-${l.id}`}
+                            >
+                              <Trash2 className="mr-1 h-3.5 w-3.5" />
+                              Hapus Data Uji / Spam
+                            </Button>
+                          </span>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))
                 )}
@@ -1113,6 +1157,34 @@ export default function Leads({ defaultTab = "leads" }) {
                     data-testid={`select-lead-${l.id}`}
                   />
                 ) : null}
+                footer={isCentral ? (
+                  <div className="mt-3 flex justify-end">
+                    <span
+                      className="inline-block"
+                      title={
+                        l.can_delete === false
+                          ? l.delete_protection_reason || "Lead terproteksi dan tidak dapat dihapus."
+                          : "Hapus permanen data uji / spam"
+                      }
+                    >
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={l.can_delete === false}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteTargets([l]);
+                        }}
+                        className="h-8 border-red-200 bg-white px-2.5 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:border-slate-200 disabled:text-slate-400"
+                        data-testid={`mobile-delete-lead-btn-${l.id}`}
+                      >
+                        <Trash2 className="mr-1 h-3.5 w-3.5" />
+                        Hapus Data Uji / Spam
+                      </Button>
+                    </span>
+                  </div>
+                ) : null}
                 onClick={() => setOpenId(l.id)}
               />
             ))}
@@ -1145,11 +1217,23 @@ export default function Leads({ defaultTab = "leads" }) {
 
       {/* Central Admin Auto-Distribute & Recall Modal */}
       {isCentral && (
-        <AutoDistributeModal
-          open={autoDistOpen}
-          onOpenChange={setAutoDistOpen}
-          onExecuted={load}
-        />
+        <>
+          <AutoDistributeModal
+            open={autoDistOpen}
+            onOpenChange={setAutoDistOpen}
+            onExecuted={load}
+          />
+          <DeleteLeadsDialog
+            open={deleteTargets.length > 0}
+            onOpenChange={(next) => !next && setDeleteTargets([])}
+            targets={deleteTargets}
+            onDeleted={() => {
+              setSelected([]);
+              setDeleteTargets([]);
+              load();
+            }}
+          />
+        </>
       )}
 
       {/* Marketing Modals */}

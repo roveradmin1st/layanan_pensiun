@@ -76,10 +76,7 @@ export function SeoFaqSection({ faqs, title = "Pertanyaan Umum (FAQ)" }) {
   if (!Array.isArray(faqs) || faqs.length === 0) return null;
   return (
     <section aria-label={title} className="mt-10 rounded-2xl bg-white p-6 lp-ring sm:p-8">
-      <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
-        Tanya Jawab Resmi
-      </div>
-      <h2 className="mt-1.5 font-display text-[22px] font-bold text-[#17223B] sm:text-[26px]">
+      <h2 className="font-display text-[22px] font-bold text-[#17223B] sm:text-[26px]">
         {title}
       </h2>
       <dl className="mt-5 divide-y divide-[#17223B]/10">
@@ -99,57 +96,58 @@ export function SeoFaqSection({ faqs, title = "Pertanyaan Umum (FAQ)" }) {
 export function SeoOverviewBand({ route, onNavigate, onStartPreset, onConsultCity }) {
   return (
     <section
+      id="ringkasan-layanan"
       data-testid="seo-home-overview"
       aria-label="Ringkasan Layanan Pembiayaan Pensiun dan Prapensiun"
-      className="border-t border-[#17223B]/12 bg-white py-14 text-[#17223B] sm:py-16"
+      className="scroll-mt-16 border-t border-[#17223B]/12 bg-white py-14 text-[#17223B] sm:py-16"
     >
       <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
-        <div className="max-w-[820px]">
-          <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
-            {route.eyebrow}
-          </div>
-          <h1 className="mt-2 font-display text-[26px] font-extrabold leading-[1.2] tracking-[-0.02em] text-[#17223B] sm:text-[34px]">
+        <div className="max-w-[860px]">
+          <h1 className="font-display text-[24px] font-extrabold leading-[1.22] tracking-[-0.02em] text-[#152038] sm:text-[32px]">
             {route.h1}
           </h1>
           <div
             data-testid="answer-first-block"
-            className="mt-4 rounded-2xl border-l-4 border-[#351080] bg-[#F6F5F2] p-5 text-[15.5px] leading-[1.72] text-[#17223B]/88"
+            className="mt-4 rounded-2xl border-l-4 border-[#351080] bg-[#F7F5F0] p-5 text-[15.5px] leading-[1.72] text-[#152038]/88"
           >
             <p>{route.answerFirst}</p>
           </div>
         </div>
 
-        {/* 3 Program Utama dengan Clean URL */}
-        <div className="mt-9 grid grid-cols-1 gap-4 md:grid-cols-3">
+        {/* 3 Program Utama — Daftar Editorial Tanpa Eyebrow atau Kartu Triplet Seragam */}
+        <div className="mt-9 divide-y divide-[#17223B]/10 rounded-2xl border border-[#17223B]/10 bg-[#F6F5F2] px-5 sm:px-7">
           {PROGRAM_ROUTES.map((prog) => {
             const preset = MASCOT_INTENT_MENUS.find((m) => m.id === prog.presetId);
+            const shortHeading =
+              prog.path === "/simulasi-kredit-pensiunan"
+                ? "Simulasi Kredit Pensiun Murni (TASPEN, ASABRI & BUMN)"
+                : prog.path === "/kredit-prapensiun"
+                  ? "Program Kredit Prapensiun Pegawai Aktif (Usia 50–59 Tahun)"
+                  : "Penataan & Pelunasan Cicilan Lama (Take Over)";
             return (
               <article
                 key={prog.path}
-                className="flex flex-col justify-between rounded-2xl bg-[#F6F5F2] p-5 lp-ring"
+                className="flex flex-col justify-between gap-4 py-5 md:flex-row md:items-center md:gap-8"
               >
-                <div>
-                  <div className="text-[11.5px] font-bold uppercase tracking-[0.12em] text-[#078D67]">
-                    {prog.eyebrow}
-                  </div>
-                  <h2 className="mt-1.5 font-display text-[18px] font-bold leading-snug text-[#17223B]">
+                <div className="max-w-[680px]">
+                  <h2 className="font-display text-[18px] font-bold leading-snug text-[#17223B] sm:text-[20px]">
                     <a
                       href={prog.path}
                       onClick={createLinkHandler(onNavigate, prog.path)}
                       className="hover:text-[#351080] hover:underline"
                     >
-                      {prog.h1}
+                      {shortHeading}
                     </a>
                   </h2>
-                  <p className="mt-2 text-[14px] leading-[1.62] text-[#17223B]/75">
+                  <p className="mt-1.5 text-[14.5px] leading-[1.62] text-[#17223B]/78">
                     {prog.description}
                   </p>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#17223B]/10 pt-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-3">
                   <a
                     href={prog.path}
                     onClick={createLinkHandler(onNavigate, prog.path)}
-                    className="inline-flex items-center gap-1 text-[13.5px] font-bold text-[#351080] hover:underline"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-[13.5px] font-bold text-[#351080] lp-ring hover:bg-[#351080] hover:text-white"
                   >
                     <span>Pelajari Program</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -158,9 +156,9 @@ export function SeoOverviewBand({ route, onNavigate, onStartPreset, onConsultCit
                     <button
                       type="button"
                       onClick={() => onStartPreset(preset)}
-                      className="text-[13px] font-bold text-[#078D67] hover:underline"
+                      className="inline-flex min-h-[44px] items-center rounded-xl bg-[#046C4E] px-4 py-2 text-[13.5px] font-bold text-white hover:bg-[#03543F]"
                     >
-                      Hitung Cepat →
+                      Hitung Cepat
                     </button>
                   )}
                 </div>
@@ -227,7 +225,7 @@ export function SeoOverviewBand({ route, onNavigate, onStartPreset, onConsultCit
                     className="flex items-center justify-between gap-2 rounded-xl bg-white px-3.5 py-2.5 text-[13.5px] font-semibold text-[#17223B] lp-ring hover:text-[#351080]"
                   >
                     <span>{gr.h1}</span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#078D67]" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#046C4E]" />
                   </a>
                 </li>
               ))}
@@ -240,9 +238,18 @@ export function SeoOverviewBand({ route, onNavigate, onStartPreset, onConsultCit
         {/* Footer Institusi Ringkas */}
         <footer className="mt-10 border-t border-[#17223B]/12 pt-6 text-[13px] leading-[1.65] text-[#475569]">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <strong className="text-[#17223B]">{SITE_CONTENT.companyProfile.parentCompany}</strong>{" "}
-              — Pengelola Layanan Pensiunan. {SITE_CONTENT.contact.partnerDisclosure}
+            <div className="flex flex-wrap items-center gap-3">
+              <img
+                src={SITE_CONTENT.brand.logoHorizontal}
+                alt="Layanan Pensiunan"
+                className="h-7 w-auto object-contain"
+              />
+              <span className="h-4 w-px bg-[#17223B]/15" aria-hidden="true" />
+              <img
+                src={SITE_CONTENT.brand.logoPtKen}
+                alt={SITE_CONTENT.companyProfile.parentCompany}
+                className="h-6 w-auto object-contain"
+              />
             </div>
             <div className="flex flex-wrap items-center gap-3 font-semibold text-[#351080]">
               <a href="/tentang-kami" onClick={createLinkHandler(onNavigate, "/tentang-kami")} className="hover:underline">
@@ -258,20 +265,24 @@ export function SeoOverviewBand({ route, onNavigate, onStartPreset, onConsultCit
                 <button
                   type="button"
                   onClick={() => onConsultCity("")}
-                  className="font-bold text-[#078D67] hover:underline"
+                  className="inline-flex min-h-[44px] items-center font-bold text-[#046C4E] hover:underline"
                 >
-                  Konsultasi Gratis (Rp 0)
+                  Konsultasi Cabang (Rp 0)
                 </button>
               )}
             </div>
           </div>
-          <p className="mt-2 text-[12px] text-[#475569]">
-            Kantor Operasional: {SITE_CONTENT.contact.headOfficeAddress} • WhatsApp Resmi:{" "}
+          <p className="mt-3 text-[12.5px] text-[#475569]">
+            <strong className="text-[#17223B]">{SITE_CONTENT.companyProfile.parentCompany}</strong>{" "}
+            — Pengelola Layanan Pensiunan. {SITE_CONTENT.contact.partnerDisclosure}
+          </p>
+          <p className="mt-1 text-[12px] text-[#475569]">
+            © 2026–2027 Layanan Pensiunan • Kantor Operasional: {SITE_CONTENT.contact.headOfficeAddress} • WhatsApp Resmi:{" "}
             <a
               href={SITE_CONTENT.contact.whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-[#078D67] hover:underline"
+              className="font-semibold text-[#046C4E] hover:underline"
             >
               {SITE_CONTENT.contact.whatsappDisplay}
             </a>
@@ -308,19 +319,25 @@ export default function SeoRouteView({
 
   return (
     <div data-testid="seo-route-view" data-route={route.path} className="min-h-screen bg-[#F6F5F2] text-[#17223B]">
-      {/* Sticky Institutional Navigation Bar dengan Clean URL <a href> */}
+      {/* Sticky Institutional Navigation Bar dengan Clean URL <a href> & Co-Branding PT KEN */}
       <header className="sticky top-0 z-40 border-b border-[#17223B]/10 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-[66px] max-w-[1160px] items-center justify-between gap-4 px-5 sm:px-8">
           <a
             href="/"
             onClick={createLinkHandler(onNavigate, "/")}
-            className="inline-flex items-center focus:outline-none"
+            className="inline-flex items-center gap-2.5 focus:outline-none"
             aria-label="Beranda Layanan Pensiunan"
           >
             <img
               src={SITE_CONTENT.brand.logoHorizontal}
               alt="Layanan Pensiunan"
               className="h-8 w-auto object-contain sm:h-9"
+            />
+            <span className="hidden h-5 w-px bg-[#17223B]/15 sm:inline-block" aria-hidden="true" />
+            <img
+              src={SITE_CONTENT.brand.logoPtKen}
+              alt="PT Kolaborasi Ekosistem Nusantara"
+              className="hidden h-6 w-auto object-contain sm:block"
             />
           </a>
 
@@ -358,7 +375,7 @@ export default function SeoRouteView({
           <button
             type="button"
             onClick={() => onStartPreset(activePreset)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#351080] px-4 text-[13px] font-bold text-white transition-colors hover:bg-[#5720B8]"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#351080] px-4 text-[13px] font-bold text-white transition-colors hover:bg-[#290C66]"
           >
             <span>Mulai Simulasi</span>
             <ArrowRight className="h-4 w-4" />
@@ -403,7 +420,7 @@ export default function SeoRouteView({
               const isLast = idx === route.breadcrumbs.length - 1;
               return (
                 <React.Fragment key={bc.path}>
-                  {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+                  {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />}
                   {isLast ? (
                     <span className="text-[#17223B]" aria-current="page">
                       {bc.name}
@@ -423,12 +440,12 @@ export default function SeoRouteView({
           </nav>
         )}
 
-        {/* Hero + Answer-First Block (40-60 Kata) */}
+        {/* Hero + Answer-First Block */}
         <article className="rounded-2xl bg-white p-6 lp-ring-strong sm:p-9">
-          <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#078D67]">
+          <p className="text-[13px] font-semibold text-[#046C4E]">
             {route.eyebrow}
-          </div>
-          <h1 className="mt-2 font-display text-[28px] font-extrabold leading-[1.18] tracking-[-0.02em] text-[#17223B] sm:text-[38px]">
+          </p>
+          <h1 className="mt-1.5 font-display text-[28px] font-extrabold leading-[1.18] tracking-[-0.02em] text-[#17223B] sm:text-[38px]">
             {route.h1}
           </h1>
 
@@ -444,14 +461,14 @@ export default function SeoRouteView({
               type="button"
               data-testid="seo-launch-simulator-btn"
               onClick={() => onStartPreset(activePreset)}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#351080] px-6 py-2.5 text-[15px] font-bold text-white transition-colors hover:bg-[#5720B8]"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#351080] px-6 py-2.5 text-[15px] font-bold text-white transition-colors hover:bg-[#290C66]"
             >
               <span>
                 {route.path === "/kredit-prapensiun"
-                  ? "Mulai Simulasi Prapensiun (Rp 0)"
+                  ? "Hitung Simulasi Prapensiun"
                   : route.path === "/take-over-kredit-pensiun"
-                    ? "Mulai Simulasi Take Over (Rp 0)"
-                    : "Mulai Simulasi Cicilan (Rp 0)"}
+                    ? "Hitung Simulasi Take Over"
+                    : "Mulai Simulasi Cicilan"}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -460,7 +477,7 @@ export default function SeoRouteView({
               type="button"
               data-testid="seo-launch-consult-btn"
               onClick={() => onConsultCity(route.kind === "branch-region" ? activeKanwil.branches[0] : "")}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#078D67] px-5 py-2.5 text-[15px] font-bold text-white transition-colors hover:bg-[#056C4F]"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#046C4E] px-5 py-2.5 text-[15px] font-bold text-white transition-colors hover:bg-[#03543F]"
             >
               <MapPin className="h-4 w-4" />
               <span>Jadwalkan Konsultasi Cabang</span>
@@ -470,7 +487,7 @@ export default function SeoRouteView({
           {/* Jaminan Keamanan Cepat */}
           <div className="mt-6 grid grid-cols-1 gap-3 border-t border-[#17223B]/10 pt-5 sm:grid-cols-3">
             <div className="flex items-start gap-2.5 text-[13.5px] text-[#17223B]/80">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#078D67]" />
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#046C4E]" />
               <span><strong>Rp 0 Biaya di Muka:</strong> simulasi &amp; lembar terima bersih gratis.</span>
             </div>
             <div className="flex items-start gap-2.5 text-[13.5px] text-[#17223B]/80">
@@ -478,7 +495,7 @@ export default function SeoRouteView({
               <span><strong>Tanpa Unggah KTP/SK:</strong> berkas asli cukup dibawa tatap muka.</span>
             </div>
             <div className="flex items-start gap-2.5 text-[13.5px] text-[#17223B]/80">
-              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#078D67]" />
+              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#046C4E]" />
               <span><strong>7 Kanwil &amp; 29 Kota Cabang:</strong> pencairan resmi via Bank Mitra.</span>
             </div>
           </div>
@@ -487,10 +504,10 @@ export default function SeoRouteView({
         {/* Konten Khusus Halaman Panduan Detail (/panduan/:slug) */}
         {route.kind === "guide-detail" && activeArticle && (
           <section className="mt-8 rounded-2xl bg-white p-6 lp-ring sm:p-8">
-            <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
-              Pokok Pembahasan • {activeArticle.category}
-            </div>
-            <h2 className="mt-1.5 font-display text-[22px] font-bold text-[#17223B] sm:text-[26px]">
+            <p className="text-[13px] font-semibold text-[#351080]">
+              Pokok Pembahasan · {activeArticle.category}
+            </p>
+            <h2 className="mt-1 font-display text-[22px] font-bold text-[#17223B] sm:text-[26px]">
               Poin Penting yang Perlu Dipahami Bapak/Ibu &amp; Keluarga
             </h2>
             <p className="mt-2 text-[15px] leading-[1.7] text-[#17223B]/78">
@@ -514,18 +531,18 @@ export default function SeoRouteView({
               Daftar Lengkap 6 Panduan Pembiayaan Pensiun &amp; Prapensiun
             </h2>
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {SITE_CONTENT.education.articles.map((art, idx) => {
+              {SITE_CONTENT.education.articles.map((art) => {
                 const href = `/panduan/${art.id}`;
                 return (
                   <article
                     key={art.id}
-                    className="flex flex-col justify-between rounded-2xl border-t-[3px] border-t-[#351080] bg-white p-5 lp-ring"
+                    className="flex flex-col justify-between rounded-2xl border border-[#17223B]/10 bg-white p-5"
                   >
                     <div>
-                      <div className="text-[11.5px] font-bold uppercase tracking-wider text-[#078D67]">
-                        0{idx + 1} • {art.category}
-                      </div>
-                      <h3 className="mt-2 font-display text-[17.5px] font-bold leading-snug text-[#17223B]">
+                      <p className="text-[12.5px] font-semibold text-[#046C4E]">
+                        {art.category}
+                      </p>
+                      <h3 className="mt-1.5 font-display text-[17.5px] font-bold leading-snug text-[#17223B]">
                         <a
                           href={href}
                           onClick={createLinkHandler(onNavigate, href)}
@@ -543,7 +560,7 @@ export default function SeoRouteView({
                       onClick={createLinkHandler(onNavigate, href)}
                       className="mt-4 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#351080] hover:underline"
                     >
-                      <span>Baca Panduan Lengkap</span>
+                      <span>Baca Panduan</span>
                       <ArrowRight className="h-4 w-4" />
                     </a>
                   </article>
@@ -577,9 +594,9 @@ export default function SeoRouteView({
                 return (
                   <article key={kw.code} className="flex flex-col justify-between rounded-2xl bg-white p-5 lp-ring">
                     <div>
-                      <div className="text-[11.5px] font-bold uppercase tracking-wider text-[#078D67]">
-                        {kw.code} • {kw.branches.length} Titik Layanan
-                      </div>
+                      <p className="text-[12.5px] font-semibold text-[#046C4E]">
+                        {kw.code} · {kw.branches.length} Titik Layanan
+                      </p>
                       <h3 className="mt-1 font-display text-[18px] font-bold text-[#17223B]">
                         <a
                           href={href}
@@ -632,9 +649,9 @@ export default function SeoRouteView({
                 return (
                   <div key={cityName} className="flex flex-col justify-between rounded-xl bg-[#F6F5F2] p-5 lp-ring">
                     <div>
-                      <div className="text-[11.5px] font-bold uppercase tracking-wider text-[#078D67]">
-                        {activeKanwil.code} • Layanan Tatap Muka
-                      </div>
+                      <p className="text-[12.5px] font-semibold text-[#046C4E]">
+                        {activeKanwil.code} · Layanan Tatap Muka
+                      </p>
                       <h3 className="mt-1 font-display text-[18px] font-bold text-[#17223B]">
                         {info.label}
                       </h3>
@@ -645,7 +662,7 @@ export default function SeoRouteView({
                     <button
                       type="button"
                       onClick={() => onConsultCity(cityName)}
-                      className="mt-4 inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#351080] px-4 text-[13.5px] font-bold text-white hover:bg-[#5720B8]"
+                      className="mt-4 inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#351080] px-4 text-[13.5px] font-bold text-white hover:bg-[#290C66]"
                     >
                       <span>Konsultasi {info.label}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -660,17 +677,17 @@ export default function SeoRouteView({
         {/* Konten Khusus Halaman Program (Segmen & Alur Pendampingan) */}
         {route.kind === "program" && (
           <section className="mt-8 rounded-2xl bg-white p-6 lp-ring sm:p-8">
-            <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#351080]">
+            <p className="text-[13px] font-semibold text-[#351080]">
               Alur Pendampingan Resmi
-            </div>
-            <h2 className="mt-1.5 font-display text-[22px] font-bold text-[#17223B] sm:text-[26px]">
+            </p>
+            <h2 className="mt-1 font-display text-[22px] font-bold text-[#17223B] sm:text-[26px]">
               Enam Tahap Layanan Aman Bersama Petugas Cabang
             </h2>
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {SITE_CONTENT.companyProfile.serviceJourney.map((st) => (
+              {SITE_CONTENT.companyProfile.serviceJourney.map((st, idx) => (
                 <div key={st.no} className="rounded-xl bg-[#F6F5F2] p-4 lp-ring">
-                  <div className="text-[12px] font-extrabold uppercase tracking-wider text-[#078D67]">
-                    Tahap {st.no}
+                  <div className="text-[12.5px] font-semibold text-[#046C4E]">
+                    Langkah {idx + 1}
                   </div>
                   <h3 className="mt-1 font-display text-[16.5px] font-bold text-[#17223B]">
                     {st.title}
@@ -727,7 +744,7 @@ export default function SeoRouteView({
                   <a
                     href={g.path}
                     onClick={createLinkHandler(onNavigate, g.path)}
-                    className="inline-flex items-center gap-1.5 font-semibold text-[#078D67] hover:underline"
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#046C4E] hover:underline"
                   >
                     <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                     <span>{g.h1}</span>
@@ -741,6 +758,19 @@ export default function SeoRouteView({
 
       <footer className="mt-10 border-t border-[#17223B]/12 bg-white py-10 text-[13px] text-[#475569]">
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8">
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <img
+              src={SITE_CONTENT.brand.logoHorizontal}
+              alt="Layanan Pensiunan"
+              className="h-7 w-auto object-contain"
+            />
+            <span className="h-4 w-px bg-[#17223B]/15" aria-hidden="true" />
+            <img
+              src={SITE_CONTENT.brand.logoPtKen}
+              alt={SITE_CONTENT.companyProfile.parentCompany}
+              className="h-6 w-auto object-contain"
+            />
+          </div>
           <p className="leading-[1.7]">
             <strong className="text-[#17223B]">{SITE_CONTENT.companyProfile.parentCompany}</strong>{" "}
             — Pengelola unit layanan utama Layanan Pensiunan. {SITE_CONTENT.companyProfile.disclaimer}{" "}
@@ -748,12 +778,12 @@ export default function SeoRouteView({
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#17223B]/10 pt-4 text-[12.5px]">
             <span>
-              Kantor Operasional: {SITE_CONTENT.contact.headOfficeAddress} • WhatsApp:{" "}
+              © 2026–2027 Layanan Pensiunan • Kantor Operasional: {SITE_CONTENT.contact.headOfficeAddress} • WhatsApp:{" "}
               <a
                 href={SITE_CONTENT.contact.whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-bold text-[#078D67] hover:underline"
+                className="font-bold text-[#046C4E] hover:underline"
               >
                 {SITE_CONTENT.contact.whatsappDisplay}
               </a>

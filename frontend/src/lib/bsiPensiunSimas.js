@@ -296,7 +296,25 @@ export function computeBsiPensiunLiveRecommendation(d, productCfg = {}) {
   const stampFixed = Number.isFinite(Number(feeCfg.stampDutyFixed)) ? Number(feeCfg.stampDutyFixed) : 100000;
   const blokirAtribusiCount = Number.isFinite(Number(feeCfg.blokirAtribusiCount)) ? Number(feeCfg.blokirAtribusiCount) : 2;
 
-  const processDt = parseIsoUtc(d.process_date) || parseIsoUtc(new Date().toISOString().slice(0, 10));
+  const fallbackWibIso = (() => {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(new Date());
+      const y = parts.find((p) => p.type === "year")?.value;
+      const m = parts.find((p) => p.type === "month")?.value;
+      const day = parts.find((p) => p.type === "day")?.value;
+      if (y && m && day) return `${y}-${m}-${day}`;
+    } catch {
+      // ignore
+    }
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  })();
+  const processDt = parseIsoUtc(d.process_date) || parseIsoUtc(fallbackWibIso);
   const policyStartDt = parseIsoUtc(d.bsi_proyeksi_cair) || processDt;
   const firstInstDt =
     parseIsoUtc(d.bsi_start_angsuran) ||

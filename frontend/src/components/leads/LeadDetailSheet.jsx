@@ -13,6 +13,7 @@ import { Textarea } from "../ui/textarea";
 import { Button } from "../ui/button";
 import { StatusBadge } from "../common";
 import { extractDisplayContacts, resolveLeadCityLabel } from "./LeadContactDisplay";
+import DeleteLeadsDialog from "./DeleteLeadsDialog";
 
 const DOC_CATS = ["KTP", "SK Pensiun", "Kartu Keluarga", "Slip Gaji", "Lainnya"];
 const Info = ({ k, v }) => (
@@ -69,11 +70,13 @@ function Documents({ leadId, admin }) {
 export default function LeadDetailSheet({ leadId, onClose, onChanged, marketers = [], salesManagers = [] }) {
   const { user } = useAuth();
   const admin = isAdmin(user);
+  const isCentral = user?.role === "super_admin" || user?.role === "admin_ops";
   const isSalesManager = user?.role === "sales_manager";
   const [lead, setLead] = useState(null);
   const [form, setForm] = useState({});
   const [note, setNote] = useState("");
   const [type, setType] = useState("telepon");
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const load = useCallback(() => {
     if (!leadId) return;
@@ -267,9 +270,57 @@ export default function LeadDetailSheet({ leadId, onClose, onChanged, marketers 
                 ))}
               </ul>
             </div>
+
+            {isCentral && (
+              <div className="rounded-xl border border-red-200 bg-red-50/50 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-red-900">Pembersihan Data Uji / Spam</p>
+                    <p className="text-[11px] text-red-800/80">
+                      {lead.can_delete === false
+                        ? lead.delete_protection_reason || "Lead ini terproteksi dan tidak dapat dihapus."
+                        : "Hapus permanen data uji/spam ini beserta dokumen eksklusifnya (tercatat di Audit Log)."}
+                    </p>
+                  </div>
+                  <span
+                    className="inline-block"
+                    title={
+                      lead.can_delete === false
+                        ? lead.delete_protection_reason || "Lead ini terproteksi dan tidak dapat dihapus."
+                        : "Hapus permanen data uji / spam"
+                    }
+                  >
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={lead.can_delete === false}
+                      onClick={() => setDeleteOpen(true)}
+                      className="border-red-300 bg-white text-xs font-semibold text-red-700 hover:bg-red-100 hover:text-red-900 disabled:border-slate-200 disabled:text-slate-400"
+                      data-testid="detail-delete-lead-button"
+                    >
+                      <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                      Hapus Data Uji / Spam
+                    </Button>
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </SheetContent>
+      {isCentral && lead && (
+        <DeleteLeadsDialog
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          targets={[lead]}
+          onDeleted={() => {
+            setDeleteOpen(false);
+            onClose();
+            onChanged();
+          }}
+        />
+      )}
     </Sheet>
   );
 }
