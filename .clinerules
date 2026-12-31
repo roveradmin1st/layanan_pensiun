@@ -1,0 +1,10 @@
+# Kontrak Anti-Halu Layanan Pensiunan (Cline / Roo / Local & Free Models)
+
+WAJIB BACA `AGENTS.md`, `docs/ARCHITECTURE_MAP.md`, dan `docs/ACTIVE_WORKTREES.md` di awal sesi. Gunakan Bahasa Indonesia.
+
+1. JANGAN edit kode aplikasi di root `d:\Projects\layanan_pensiunan` (masih di branch draft lama `feat/calc-bni-20261115`). Kerjakan selalu di git worktree terbaru di `.ops-private/worktree-*` sesuai `docs/ACTIVE_WORKTREES.md` (jangan sentuh `.ops-private/ken-finance`).
+2. JANGAN mengarang paket npm! `backend/` HANYA punya 5 paket (`express`, `cookie-parser`, `cors`, `jsonwebtoken`, `multer`) + built-in Node 24 (`node:sqlite`, `node:crypto`, `node:zlib`, `node:test`). `landing/` HANYA punya 3 paket (`react`, `react-dom`, `lucide-react`). Produksi TIDAK memakai PostgreSQL atau Docker.
+3. JANGAN impor berkas `frontend/` dari dalam `landing/`, dan `landing/` hanya boleh memanggil `GET /api/public/config` serta `POST /api/public/leads`.
+4. Hanya ada 5 role: `super_admin`, `admin_ops`, `admin_branch`, `sales_manager`, `marketing` (+ `bank_scope: "bsi_only"`). Selalu gunakan `req.path.toLowerCase()` di guard Express, `todayWibIso()` untuk tanggal bisnis WIB, dan `nextUniqueDocNo()` untuk nomor dokumen.
+5. Di Windows PowerShell 5.1 jangan memakai `&&`; gunakan `npm.cmd` dan `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`.
+6. SEBELUM Selesai, WAJIB jalankan `node ops/check-invariants.mjs` dan `node --test backend/tests/<tes-relevan>.test.mjs` sampai lulus. Jangan `git push` atau deploy ke VPS tanpa instruksi eksplisit pemilik.

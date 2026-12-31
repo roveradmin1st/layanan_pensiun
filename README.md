@@ -1,6 +1,13 @@
 # Portal Layanan Pensiunan (Calc Platinum & Leads)
 
-Panduan aktif: [status pekerjaan](docs/STATUS.md), [SOP produksi](docs/SOP.md), dan [runbook](docs/RUNBOOK.md). Rilis produksi memakai SQLite dan satu proses backend; Docker/PostgreSQL di bawah merupakan rancangan pengembangan, bukan jalur migrasi VPS yang sedang digunakan.
+> **⚠️ PERINGATAN PENTING UNTUK SEMUA AI AGENT (ANTI-HALU):**
+> `README.md` ini masih memuat bagian rancangan historis awal (seperti contoh Docker/PostgreSQL & 3 role awal di bawah). **Arsitektur produksi aktual TIDAK memakai PostgreSQL maupun Docker.**
+> Sebelum menulis kode, **WAJIB** membaca:
+> 1. [`AGENTS.md`](AGENTS.md) — Kesepakatan kerja, routing worktree, dan alur rilis resmi.
+> 2. [`docs/ARCHITECTURE_MAP.md`](docs/ARCHITECTURE_MAP.md) — Peta kode aktual (`backend/` Node 24 + `node:sqlite` 5 dependency, `frontend/` 5 role + `bsi_only`, dan `landing/` SSG publik terisolasi).
+> 3. [`docs/ACTIVE_WORKTREES.md`](docs/ACTIVE_WORKTREES.md) & [`docs/STATUS.md`](docs/STATUS.md) — Baseline produksi terkini.
+
+Panduan aktif: [peta arsitektur](docs/ARCHITECTURE_MAP.md), [status pekerjaan](docs/STATUS.md), [SOP produksi](docs/SOP.md), dan [runbook](docs/RUNBOOK.md). Rilis produksi memakai SQLite (`node:sqlite`), satu proses backend `fork` (`lpapp`), portal `frontend/`, serta `landing/` publik terisolasi; Docker/PostgreSQL di bawah hanya catatan rancangan awal, bukan jalur produksi VPS.
 
 Portal Layanan Pensiunan adalah platform komprehensif berbasis web untuk simulasi pinjaman pensiun/prapensiun, manajemen database leads calon nasabah, pelacakan proses pengajuan kredit (8-tahap pipeline), verifikasi dokumen, serta tata kelola insentif marketing dengan dukungan Role-Based Access Control (RBAC).
 

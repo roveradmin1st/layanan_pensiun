@@ -1,0 +1,25 @@
+---
+description: Kontrak utama proyek Layanan Pensiunan dan pagar anti-halu untuk semua model AI
+globs:
+alwaysApply: true
+---
+
+# Kontrak Anti-Halu Proyek Layanan Pensiunan
+
+Bahasa kerja pengguna adalah **Bahasa Indonesia**. Sebelum membaca atau mengubah kode, baca `AGENTS.md`, `docs/ARCHITECTURE_MAP.md`, dan `docs/ACTIVE_WORKTREES.md`.
+
+1. **Routing Worktree Wajib:** Root `d:\Projects\layanan_pensiunan` menahan draft lama (`feat/calc-bni-20261115`) — **dilarang mengedit kode aplikasi di root tersebut**. Bekerjalah di worktree tugas aktif di `.ops-private/worktree-*` yang bercabang dari commit produksi terbaru (lihat `docs/ACTIVE_WORKTREES.md`), dan jangan sentuh `.ops-private/ken-finance`.
+2. **Allowlist Paket Ketat (Nol Import Fiktif):**
+   - `backend/`: HANYA `express`, `cookie-parser`, `cors`, `jsonwebtoken`, `multer` + built-in Node 24 (`node:sqlite`, `node:crypto`, `node:zlib`, `node:test`). Bukan Postgres, bukan `better-sqlite3`, bukan `bcrypt`, bukan `axios`.
+   - `landing/`: HANYA `react`, `react-dom`, `lucide-react`.
+3. **Isolasi `landing/`:** Dilarang mengimpor apa pun dari `frontend/` ke `landing/`. `landing/` hanya boleh memanggil `GET /api/public/config` dan `POST /api/public/leads`.
+4. **Database & RBAC Aktual:**
+   - State utama ada di memori 1 proses `fork` (`getStore()` / `saveStore()` → `kv_store.enterprise_state`) + tabel SQLite `uploaded_files`, `audit_events`, `admin_daily_reports`, `admin_report_settings`. Cold-boot produksi wajib *read-only* terhadap `kv_store`.
+   - 5 role sah: `super_admin`, `admin_ops`, `admin_branch`, `sales_manager`, `marketing` (+ isolasi `bank_scope: "bsi_only"`).
+5. **Keamanan, Waktu & Terminal Windows:**
+   - Gunakan `req.path.toLowerCase()` di semua middleware keamanan Express (`CWE-178`).
+   - Gunakan waktu WIB (`backend/src/utils/time-wib.js`) dan generator nomor dokumen `nextUniqueDocNo()`.
+   - Di Windows PowerShell 5.1, panggil `npm.cmd` / `npx.cmd` dan jangan gunakan `&&` (gunakan `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`).
+6. **Verifikasi Wajib & Batas Otorisasi:**
+   - Sebelum klaim selesai, jalankan `node ops/check-invariants.mjs` dan `node --test backend/tests/<tes-relevan>.test.mjs`.
+   - Jangan `git push`, `git merge`, atau deploy ke VPS Hostinger tanpa izin eksplisit pemilik.

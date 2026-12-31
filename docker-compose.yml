@@ -1,3 +1,6 @@
+# WARNING FOR AI AGENTS: Production DOES NOT use Docker or PostgreSQL!
+# Production runs natively on Ubuntu 24.04 + Node 24 (`node:sqlite`, 1 PM2 fork `lpapp`) + Nginx (`frontend/dist` & `landing/dist`).
+# Read `AGENTS.md` and `docs/ARCHITECTURE_MAP.md` before making any changes.
 version: "3.9"
 
 services:
