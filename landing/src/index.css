@@ -1,0 +1,524 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Self-hosted WOFF2 fonts (bebas ketergantungan fonts.googleapis.com) */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/assets/fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/assets/fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url("/assets/fonts/manrope-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url("/assets/fonts/manrope-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ============================================================================
+   LAYANAN PENSIUNAN — SISTEM DESAIN HALAMAN PUBLIK (EDISI FAJAR BARU 2027)
+   Palet material: #F7F5F0 (Warm Alabaster), #FBF2DF (Morning Dawn),
+   #152038 (Deep Ink), #351080 (Indigo), #046C4E (Emerald WCAG AA),
+   #B68938 / #8C621C (Champagne Brass).
+   ============================================================================ */
+
+:root {
+  --lp-purple: #351080;
+  --lp-royal: #290c66;
+  --lp-green: #046c4e;
+  --lp-orange: #f28a19;
+  --lp-navy: #152038;
+  --lp-canvas: #f7f5f0;
+  --lp-stone: #efece4;
+  --lp-dawn: #fbf2df;
+  --lp-brass: #b68938;
+  --lp-brass-text: #8c621c;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+body {
+  background-color: var(--lp-canvas);
+  color: #152038;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+/* Sapuan cahaya fajar pagi 2027 — hangat, simetris di belakang panggung Peni */
+.lp-dawn-canvas {
+  background:
+    radial-gradient(
+      54% 58% at 50% 24%,
+      rgba(251, 242, 223, 0.92) 0%,
+      rgba(251, 242, 223, 0.36) 52%,
+      rgba(247, 245, 240, 0) 80%
+    ),
+    #f7f5f0;
+}
+
+@keyframes lpOrnamentTwinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92) rotate(0deg);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.16) rotate(12deg);
+  }
+}
+
+.lp-ornament-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpOrnamentTwinkle 4.2s ease-in-out infinite;
+}
+
+/* Kembang api garis halus (architectural starburst) di langit kiri & kanan atas */
+@keyframes lpFireworkRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.18);
+  }
+  20% {
+    opacity: 0.85;
+  }
+  62% {
+    opacity: 0.45;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+@keyframes lpFireworkRays {
+  0% {
+    opacity: 0;
+    transform: scale(0.25) rotate(-8deg);
+  }
+  24% {
+    opacity: 0.92;
+    transform: scale(1) rotate(0deg);
+  }
+  68% {
+    opacity: 0.52;
+    transform: scale(1.08) rotate(5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18) rotate(8deg);
+  }
+}
+
+.lp-fw-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpFireworkRing 4.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.lp-fw-rays {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpFireworkRays 4.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Pita & kilau kertas Tahun Baru 2027 melayang lembut di pinggir layar */
+@keyframes lpConfettiDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) rotate(0deg);
+  }
+  14% {
+    opacity: 0.82;
+  }
+  50% {
+    transform: translate3d(14px, 110px, 0) rotate(130deg);
+  }
+  84% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-10px, 245px, 0) rotate(260deg);
+  }
+}
+
+.lp-confetti-piece {
+  animation: lpConfettiDrift 7.6s linear infinite;
+  will-change: transform, opacity;
+}
+
+/* Kilau fajar halus melintasi numeral arsitektural "2027" */
+@keyframes lpYearShimmer {
+  0%,
+  100% {
+    background-position: 120% 50%;
+  }
+  50% {
+    background-position: -20% 50%;
+  }
+}
+
+.lp-year-shimmer {
+  background-image: linear-gradient(
+    108deg,
+    rgba(182, 137, 56, 0.22) 22%,
+    rgba(224, 178, 84, 0.50) 48%,
+    rgba(182, 137, 56, 0.22) 74%
+  );
+  background-size: 230% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    lpYearSettle 0.95s cubic-bezier(0.22, 1, 0.36, 1) both,
+    lpYearShimmer 6.5s ease-in-out 1s infinite;
+}
+
+.lp-dawn-halo {
+  background: radial-gradient(
+    circle,
+    rgba(251, 242, 223, 0.84) 0%,
+    rgba(251, 242, 223, 0.24) 55%,
+    rgba(251, 242, 223, 0) 76%
+  );
+}
+
+.lp-brass-divider-line {
+  background: linear-gradient(
+    90deg,
+    rgba(182, 137, 56, 0.14) 0%,
+    rgba(182, 137, 56, 0.65) 50%,
+    rgba(182, 137, 56, 0.14) 100%
+  );
+}
+
+/* Koreografi Tahun Baru 2027 (GPU-only, 60fps, sopan di mata lansia) */
+@keyframes lpYearSettle {
+  from {
+    opacity: 0;
+    letter-spacing: 0.08em;
+    transform: translate3d(-50%, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.04em;
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.lp-year-settle {
+  animation: lpYearSettle 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lpBrassRuleGrow {
+  from {
+    transform: scaleX(0);
+    opacity: 0.3;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.lp-brass-rule-grow {
+  transform-origin: left center;
+  animation: lpBrassRuleGrow 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+@keyframes lpGoldMoteDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.lp-gold-mote {
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(212, 168, 78, 0.85) 0%,
+    rgba(182, 137, 56, 0.25) 70%,
+    rgba(182, 137, 56, 0) 100%
+  );
+  animation: lpGoldMoteDrift 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: Manrope, Inter, system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cegah auto-zoom iOS Safari pada kolom input */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Garis tepi halus 1px */
+.lp-ring {
+  box-shadow: inset 0 0 0 1px rgba(23, 34, 59, 0.09);
+}
+
+.lp-ring-strong {
+  box-shadow:
+    inset 0 0 0 1px rgba(23, 34, 59, 0.12),
+    0 18px 40px -18px rgba(23, 34, 59, 0.08);
+}
+
+/* Slider besar & nyaman untuk pengguna usia 50+ */
+input[type="range"].lp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 9999px;
+  background: #e2e6f0;
+  outline: none;
+}
+
+input[type="range"].lp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #351080;
+  border: 3.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(23, 34, 59, 0.32);
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+input[type="range"].lp-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  background: #290c66;
+}
+
+input[type="range"].lp-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #351080;
+  border: 3.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(23, 34, 59, 0.32);
+  cursor: pointer;
+}
+
+@keyframes lpFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lp-fade-in {
+  animation: lpFadeSlide 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Gerbang pembuka logo resmi (terbelah halus kiri-kanan saat halaman dibuka) */
+.lp-welcome-gate-panel {
+  transition:
+    transform 0.95s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.85s ease-out,
+    box-shadow 0.4s ease-out;
+  will-change: transform, opacity;
+}
+
+.lp-welcome-gate-left-open {
+  transform: translate3d(-104%, 0, 0);
+  opacity: 0.25;
+}
+
+.lp-welcome-gate-right-open {
+  transform: translate3d(104%, 0, 0);
+  opacity: 0.25;
+}
+
+.lp-welcome-mascot-reveal {
+  transition:
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.78s ease-out;
+  will-change: transform, opacity;
+}
+
+.lp-intro-mascot {
+  filter: drop-shadow(0 18px 32px rgba(23, 34, 59, 0.12));
+}
+
+.lp-intro-dialog-up {
+  animation: lpIntroDialogUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lpIntroDialogUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lp-intro-choice {
+  animation: lpIntroChoice 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lpIntroChoice {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Peta interaktif wilayah Indonesia (animasi halus & terkendali) */
+.lp-map-province {
+  transition: fill 0.28s ease, stroke 0.28s ease, opacity 0.28s ease;
+  cursor: pointer;
+}
+
+@keyframes lpMapRipple {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(2.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.65);
+    opacity: 0;
+  }
+}
+
+.lp-map-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpMapRipple 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes lpMapArcDraw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0.2;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0.92;
+  }
+}
+
+.lp-map-arc-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: lpMapArcDraw 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lpMapPinPop {
+  from {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.lp-map-pin-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lpMapPinPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .lp-fade-in,
+  .lp-intro-dialog-up,
+  .lp-intro-choice,
+  .lp-year-settle,
+  .lp-year-shimmer,
+  .lp-brass-rule-grow,
+  .lp-gold-mote,
+  .lp-ornament-sparkle,
+  .lp-fw-ring,
+  .lp-fw-rays,
+  .lp-confetti-piece,
+  .lp-map-ripple,
+  .lp-map-arc-draw,
+  .lp-map-pin-pop {
+    animation: none !important;
+  }
+  .lp-gold-mote,
+  .lp-confetti-piece,
+  .lp-fw-ring,
+  .lp-fw-rays {
+    display: none !important;
+  }
+  .lp-welcome-gate-panel,
+  .lp-welcome-mascot-reveal,
+  .lp-map-province {
+    transition: none !important;
+  }
+}

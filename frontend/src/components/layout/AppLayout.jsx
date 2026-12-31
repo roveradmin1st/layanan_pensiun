@@ -2,52 +2,61 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet,
+  LayoutDashboard, Users, Upload, Calculator, History, UserCog, ShieldCheck, Settings, LogOut, Menu, ListChecks, Wallet, Send, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { Logo, Copyright } from "../brand/Logo";
 import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
-import { isAdmin, ROLE_LABEL } from "../../lib/format";
+import { isAdmin, isPortalAdmin, ROLE_LABEL } from "../../lib/format";
 import InstallAppButton from "../pwa/InstallAppButton";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
   { to: "/leads", label: "Database Leads", shortLabel: "Leads", icon: Users },
+  { to: "/permintaan-data", label: "Permintaan Data", shortLabel: "Permintaan", icon: Send },
   { to: "/impor", label: "Impor Leads", shortLabel: "Impor", icon: Upload, admin: true },
   { to: "/kalkulator", label: "Simulasi Mitra Bank", shortLabel: "Simulasi", icon: Calculator },
   { to: "/simulasi", label: "Riwayat Simulasi", shortLabel: "Riwayat", icon: History },
   { to: "/progress", label: "List Progress Leads", shortLabel: "Progress", icon: ListChecks },
   { to: "/klaim", label: "Pengajuan Klaim", shortLabel: "Klaim", icon: Wallet },
+  { to: "/laporan-admin", label: "Daily Report Admin", shortLabel: "Report", icon: ClipboardList, portalAdminOnly: true },
   { to: "/pengguna", label: "Pengguna", shortLabel: "User", icon: UserCog, admin: true },
   { to: "/audit", label: "Audit Log", shortLabel: "Audit", icon: ShieldCheck, admin: true },
   { to: "/pengaturan", label: "Pengaturan", shortLabel: "Setting", icon: Settings },
 ];
 
 const MOBILE_BOTTOM_NAV = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/dashboard", label: "Beranda", icon: LayoutDashboard },
   { to: "/leads", label: "Leads", icon: Users },
   { to: "/kalkulator", label: "Kalkulator", icon: Calculator },
   { to: "/progress", label: "Progress", icon: ListChecks },
-  { to: "/pengaturan", label: "Parameter", icon: Settings },
+  { to: "/pengaturan", label: "Akun", icon: Settings },
 ];
 
 function NavItems({ user, onNavigate }) {
   return (
     <nav className="flex flex-col gap-1" aria-label="Navigasi utama">
-      {NAV.filter((n) => !n.admin || isAdmin(user)).map(({ to, label, icon: Icon }) => (
+      {NAV.filter((n) => {
+        if (n.to === "/audit") return ["super_admin", "admin_ops"].includes(user?.role);
+        if (n.portalAdminOnly) return isPortalAdmin(user);
+        if (n.admin) return isAdmin(user);
+        return true;
+      }).map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
           to={to}
           onClick={onNavigate}
           data-testid={`nav-${to.slice(1)}`}
           className={({ isActive }) =>
-            `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-              isActive ? "bg-[#5720B8]/10 text-[#5720B8]" : "text-slate-600 hover:bg-slate-50 hover:text-[#351080]"
+            `relative flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-all ${
+              isActive
+                ? "bg-[#351080]/[0.08] font-semibold text-[#351080] before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-r before:bg-[#351080]"
+                : "text-slate-600 hover:bg-slate-50 hover:text-[#17223B]"
             }`
           }
         >
-          <Icon className="h-[18px] w-[18px]" />
-          {label}
+          <Icon className="h-[18px] w-[18px] shrink-0" />
+          <span className="truncate">{label}</span>
         </NavLink>
       ))}
     </nav>
@@ -55,14 +64,13 @@ function NavItems({ user, onNavigate }) {
 }
 
 function RoleSwitcher({ user, onSwitch }) {
-  const isLocalOrDemo =
+  const isExplicitDemo =
+    import.meta.env.DEV &&
     typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1" ||
-      new URLSearchParams(window.location.search).get("demo") === "1");
+    new URLSearchParams(window.location.search).get("demo") === "1";
 
-  // Sembunyikan panel pindah role cepat jika diakses melalui Tunneling (Ngrok/Cloudflare) atau Domain Publik
-  if (!isLocalOrDemo) return null;
+  // Tampilkan hanya jika parameter eksplisit ?demo=1 diaktifkan
+  if (!isExplicitDemo) return null;
 
   const roles = [
     ["super_admin", "1. Super Admin"],
@@ -99,21 +107,21 @@ function RoleSwitcher({ user, onSwitch }) {
 
 function UserBox({ user, onLogout }) {
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-[#F5F6FA] p-3">
+    <div className="flex flex-col gap-2.5 rounded-xl border border-[#17223B]/10 bg-[#F6F5F2] p-3">
       <div className="flex items-center gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#351080] text-sm font-bold text-white">
           {user.name?.[0]}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-[#17223B]" data-testid="current-user-name">{user.name}</p>
-          <p className="truncate text-xs text-[#5720B8]" data-testid="current-user-role">
+          <p className="truncate text-xs text-[#351080]" data-testid="current-user-role">
             {ROLE_LABEL[user.role]} • {user.branch || "PUSAT"}
           </p>
         </div>
       </div>
       <button
         onClick={onLogout}
-        className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-white py-2 text-xs font-bold text-red-600 shadow-2xs transition hover:bg-red-50 hover:text-red-700 active:scale-[0.98]"
+        className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-2 text-xs font-semibold text-slate-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.99]"
         aria-label="Keluar dari Akun"
         data-testid="logout-button"
       >
@@ -146,8 +154,8 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F6FA] lp-mobile-safe-bottom">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-slate-200/70 bg-white lg:flex">
+    <div className="min-h-screen bg-[#F6F5F2] lp-mobile-safe-bottom">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-[#17223B]/10 bg-white lg:flex">
         <div className="px-6 pb-5 pt-6">
           <Logo size="sm" data-testid="sidebar-logo" />
         </div>
@@ -161,7 +169,7 @@ export default function AppLayout() {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/70 bg-white/95 px-3 py-2 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#17223B]/10 bg-white/95 px-3 py-2 backdrop-blur lg:hidden">
         <Logo size="xs" data-testid="header-logo-mobile" />
         <div className="flex items-center gap-1.5">
           <InstallAppButton variant="header" />
@@ -170,7 +178,7 @@ export default function AppLayout() {
           </span>
           <button
             onClick={doLogout}
-            className="flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600 shadow-2xs transition active:scale-95 hover:bg-red-100"
+            className="flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition active:scale-95 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
             aria-label="Keluar dari akun"
             title="Keluar dari akun"
             data-testid="header-logout-mobile"
@@ -178,7 +186,7 @@ export default function AppLayout() {
             <LogOut className="h-3.5 w-3.5" />
             <span>Keluar</span>
           </button>
-          <button onClick={() => setOpen(true)} className="rounded-md p-1.5 text-[#351080] hover:bg-slate-100" aria-label="Buka menu" data-testid="mobile-menu-button">
+          <button onClick={() => setOpen(true)} className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md p-1.5 text-[#351080] hover:bg-slate-100" aria-label="Buka menu" data-testid="mobile-menu-button">
             <Menu className="h-6 w-6" />
           </button>
         </div>
@@ -203,7 +211,7 @@ export default function AppLayout() {
         <main className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
           <Outlet />
         </main>
-        <footer className="mx-auto flex max-w-[1360px] flex-col items-center gap-3 border-t border-slate-200/70 px-4 py-8 sm:px-6 lg:px-10">
+        <footer className="mx-auto flex max-w-[1360px] flex-col items-center gap-3 border-t border-[#17223B]/10 px-4 py-8 sm:px-6 lg:px-10">
           <Logo size="xs" data-testid="footer-logo" />
           <Copyright />
         </footer>
@@ -212,7 +220,7 @@ export default function AppLayout() {
       {/* Mobile-First Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi bawah mobile"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden lp-safe-bottom"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-[#17223B]/10 bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden lp-safe-bottom"
         data-testid="mobile-bottom-nav"
       >
         {MOBILE_BOTTOM_NAV.map(({ to, label, icon: Icon }) => (
@@ -220,13 +228,13 @@ export default function AppLayout() {
             key={to}
             to={to}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-semibold transition ${
-                isActive ? "text-[#351080] font-bold bg-[#351080]/5" : "text-slate-500 hover:text-slate-900"
+              `flex min-h-[40px] flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-semibold transition ${
+                isActive ? "text-[#351080] font-bold bg-[#351080]/5" : "text-slate-600 hover:text-[#17223B]"
               }`
             }
           >
             <Icon className="h-4 w-4" />
-            <span className="truncate max-w-[56px] text-center">{label}</span>
+            <span className="truncate max-w-full px-0.5 text-center">{label}</span>
           </NavLink>
         ))}
       </nav>

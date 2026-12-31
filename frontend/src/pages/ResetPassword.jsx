@@ -38,10 +38,10 @@ export default function ResetPassword() {
       <h1 className="font-display text-3xl font-bold text-[#17223B]">Atur kata sandi baru</h1>
       {done ? (
         <div className="mt-6 space-y-4" data-testid="reset-success">
-          <div className="flex gap-3 rounded-xl border border-[#078D67]/20 bg-[#078D67]/5 p-4 text-sm">
-            <CheckCircle2 className="h-5 w-5 text-[#078D67]" /> Kata sandi berhasil diperbarui.
+          <div className="flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-[#17223B]">
+            <CheckCircle2 className="h-5 w-5 text-[#046C4E]" /> Kata sandi berhasil diperbarui.
           </div>
-          <Link to="/login" className="font-semibold text-[#5720B8] hover:underline">Masuk sekarang</Link>
+          <Link to="/login" className="font-semibold text-[#351080] hover:underline">Masuk sekarang</Link>
         </div>
       ) : (
         <form onSubmit={submit} className="mt-6 space-y-5">
