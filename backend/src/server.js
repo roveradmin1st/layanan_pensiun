@@ -845,7 +845,12 @@ function serializeApplicationForUser(appItem, claimSummary = null, store = getSt
   if (!appItem) return null;
   const directSm = isDirectSmApplication(store, appItem);
   const { prior_booking, ...publicApp } = appItem;
-  const capabilities = isCorrectionAdmin(user) ? correctionCapabilities(store, appItem) : {};
+  const caps = correctionCapabilities(store, appItem);
+  // Non-pusat hanya melihat can_reopen untuk aplikasi ditolak; pusat melihat semua capability.
+  const isCentralUser = CORRECTION_ROLES.includes(user?.role);
+  const capabilities = isCentralUser
+    ? caps
+    : { correction_state: caps.correction_state, can_reopen: caps.can_reopen };
   const normalizedPending =
     directSm && appItem.pending && appItem.pending.party === "marketing"
       ? { ...appItem.pending, party: "sales_manager" }
@@ -6136,7 +6141,7 @@ app.post("/api/applications/:id/documents/:key/review", requireAuth, requireRole
 });
 
 const CORRECTION_ROLES = ["super_admin", "admin_ops"];
-const CORRECTION_ACTIONS = ["correct_booking_rejected", "cancel_application", "restore_application"];
+const CORRECTION_ACTIONS = ["correct_booking_rejected", "cancel_application", "restore_application", "reopen_application"];
 const isCorrectionAdmin = (user) => CORRECTION_ROLES.includes(user?.role);
 const linkedToApplication = (item, a) => item.application_id === a.id || (a.app_no && item.app_no === a.app_no);
 
@@ -6190,6 +6195,7 @@ function purgeLock(store, a, claims) {
 function correctionCapabilities(store, a) {
   const claims = store.claims.filter((c) => linkedToApplication(c, a));
   const cancelled = isCancelledApp(a);
+  const rejected = isRejectedApp(a);
   const conflict = cancelled && a.lead_id && isBookingLiveApp({ ...a, cancelled_at: null }) &&
     store.applications.some((other) => other.lead_id === a.lead_id && isBookingLiveApp(other));
   const lock = correctionLock(claims) || (conflict ? ["BOOKING_CONFLICT", "Lead ini sudah memiliki booking lain."] : null);
@@ -6199,6 +6205,7 @@ function correctionCapabilities(store, a) {
     can_correct_booking: !lock && isBookingLiveApp(a),
     can_cancel: !lock && !cancelled,
     can_restore: !lock && cancelled,
+    can_reopen: !lock && rejected && !cancelled && !a.reopened_to_app_no,
     can_delete: !purge,
     action_protection_code: lock?.[0] ?? null,
     action_protection_reason: lock?.[1] ?? null,
@@ -6239,11 +6246,13 @@ function handleCorrection(req, res, store, a, action) {
   if (body.expected_state !== caps.correction_state ||
       (action === "cancel_application" && !caps.can_cancel) ||
       (action === "correct_booking_rejected" && !caps.can_correct_booking) ||
-      (action === "restore_application" && !caps.can_restore)) {
+      (action === "restore_application" && !caps.can_restore) ||
+      (action === "reopen_application" && !caps.can_reopen)) {
     return deny("STALE_STATE", "Pengajuan sudah berubah. Muat ulang sebelum melanjutkan.");
   }
   const now = new Date().toISOString();
   const before = effectiveStage(a);
+  let reopenedApp = null;
   withTransaction(() => {
     if (deleting) {
       (store.meta.purged_application_numbers ??= []).push(a.app_no);
@@ -6251,6 +6260,104 @@ function handleCorrection(req, res, store, a, action) {
     } else {
       if (action === "correct_booking_rejected") {
         rejectApplication(a, req.user, reason.value, now);
+      } else if (action === "reopen_application") {
+        // Ulangi pengajuan: kloning pengajuan ditolak menjadi pengajuan baru.
+        // Aplikasi asli tetap tercatat "ditolak" untuk audit; blob dokumen disalin
+        // ke file_id baru milik klon agar unduhan/verifikasi tetap valid.
+        const ym = yearMonthWibCompact();
+        const appNo = nextApplicationNo(store, ym);
+        const clonedApp = {
+          id: `app-${crypto.randomUUID()}`,
+          app_no: appNo,
+          sim_id: a.sim_id || null,
+          lead_id: a.lead_id,
+          lead_name: a.lead_name,
+          is_draft: false,
+          rejected: false,
+          reject_reason: null,
+          stage: "upload_dokumen",
+          stage_index: 0,
+          stages: a.stages || [],
+          stage_data: { upload_dokumen: { by_name: req.user.name, at: now } },
+          pending: { party: "admin_ops", type: "pemeriksaan", note: "Pengajuan diulangi setelah penolakan bank." },
+          booking: null,
+          prior_booking: null,
+          cancelled_at: null,
+          cancelled_by: null,
+          cancellation_reason: null,
+          is_dummy: a.is_dummy || false,
+          bank_key: a.bank_key,
+          bank_name: a.bank_name,
+          debtor_type: a.debtor_type,
+          dapem: a.dapem,
+          plafond: a.plafond,
+          tenor: a.tenor,
+          pension_salary: a.pension_salary,
+          birth_date: a.birth_date,
+          phone: a.phone,
+          mobile_phone: a.mobile_phone,
+          telephone: a.telephone,
+          city: a.city,
+          branch: a.branch,
+          owner_type: a.owner_type,
+          marketing_id: a.marketing_id,
+          marketing_name: a.marketing_name,
+          sales_manager_id: a.sales_manager_id,
+          sales_manager_name: a.sales_manager_name,
+          checklist: [],
+          reopened_from_app_no: a.app_no,
+          reopened_from_id: a.id,
+          history: [
+            {
+              id: `h-${crypto.randomUUID()}`,
+              action: "reopened",
+              note: `Pengajuan diulangi dari ${a.app_no}. Alasan penolakan sebelumnya: ${a.reject_reason || "tidak tercatat"}. ${reason.value}`,
+              user_name: req.user.name,
+              role: req.user.role,
+              at: now,
+              dummy: false
+            }
+          ],
+          created_at: now,
+          updated_at: now
+        };
+        // Salin checklist + blob dokumen: file_id baru `appdoc-<cloneId>-<key>-v<n>-<uuid>`.
+        for (const doc of a.checklist || []) {
+          if (!doc?.key) continue;
+          const copied = { ...doc, status: null, note: "", sha256: null, reviewed_at: null,
+            reviewed_version: null, reviewed_sha256: null, reviewed_by: null,
+            version_history: [] };
+          let version = 0;
+          const oldFileId = documentFileId(a, doc);
+          const oldFile = oldFileId ? getUploadedFile(oldFileId) : null;
+          if (oldFile) {
+            version = 1;
+            const newFileId = `appdoc-${clonedApp.id}-${doc.key}-v1-${crypto.randomUUID()}`;
+            saveUploadedFile(newFileId, oldFile.filename, oldFile.mime_type, Buffer.from(oldFile.data));
+            copied.file_id = newFileId;
+            copied.sha256 = documentHash(oldFile.data);
+            copied.filename = oldFile.filename;
+            copied.uploaded_at = doc.uploaded_at || now;
+            copied.versions = version;
+            copied.version_history.push({ version, file_id: newFileId, filename: oldFile.filename,
+              sha256: copied.sha256, uploaded_at: copied.uploaded_at });
+            copied.status = "diunggah";
+          } else {
+            // Dokumen legacy/tanpa blob: mulai bersih agar tim mengunggah ulang berkas asli.
+            delete copied.file_id;
+            delete copied.versions;
+            copied.filename = null;
+            copied.uploaded_at = null;
+          }
+          clonedApp.checklist.push(copied);
+        }
+        store.applications.unshift(clonedApp);
+        a.reopened_to_app_no = appNo;
+        // Lead kembali "proses" lewat klon; aplikasi asli tetap ditolak.
+        syncApplicationLead(store, clonedApp.lead_id, now);
+        addAuditLog(req.user, "reopen_application", appNo,
+          `${clonedApp.id}: ditolak (${a.app_no}) → upload_dokumen (${appNo}). Alasan: ${reason.value}`, req.ip);
+        reopenedApp = clonedApp;
       } else if (action === "cancel_application") {
         a.cancelled_at = now;
         a.cancelled_by = req.user.id;
@@ -6263,18 +6370,20 @@ function handleCorrection(req, res, store, a, action) {
         delete a.is_dummy;
       }
       a.updated_at = now;
-      (a.history ??= []).push({
-        id: `h-${crypto.randomUUID()}`, action, before, after: effectiveStage(a), note: reason.value,
-        user_id: req.user.id, user_name: req.user.name, role: req.user.role, at: now, dummy: a.is_dummy === true
-      });
-      syncApplicationLead(store, a.lead_id, now);
+      if (action !== "reopen_application") {
+        (a.history ??= []).push({
+          id: `h-${crypto.randomUUID()}`, action, before, after: effectiveStage(a), note: reason.value,
+          user_id: req.user.id, user_name: req.user.name, role: req.user.role, at: now, dummy: a.is_dummy === true
+        });
+        syncApplicationLead(store, a.lead_id, now);
+      }
     }
     const after = deleting ? "deleted" : effectiveStage(a);
     addAuditLog(req.user, action, a.app_no,
       `${a.id}: ${before} → ${after}${a.is_dummy ? " (data uji)" : ""}. Alasan: ${reason.value}`, req.ip);
   });
   if (deleting) return res.json({ ok: true, deleted_id: a.id, app_no: a.app_no });
-  return res.json(serializeApplicationForUser(a, null, store, req.user));
+  return res.json(serializeApplicationForUser(reopenedApp || a, null, store, req.user));
 }
 
 app.delete("/api/applications/:id", requireAuth, requireRoles(...CORRECTION_ROLES), (req, res) => {
@@ -6287,6 +6396,7 @@ app.delete("/api/applications/:id", requireAuth, requireRoles(...CORRECTION_ROLE
 
 const APP_ACTION_ROLE_MAP = {
   ...Object.fromEntries(CORRECTION_ACTIONS.map((action) => [action, CORRECTION_ROLES])),
+  reopen_application: ["marketing", "sales_manager", "admin_branch", "admin_ops", "super_admin"], // Semua role pemilik boleh ulangi
   submit: ["marketing", "sales_manager", "super_admin", "admin_ops", "admin_branch"],
   request_revision: ["super_admin", "admin_ops", "admin_branch"],
   forward: ["super_admin", "admin_ops", "admin_branch"],

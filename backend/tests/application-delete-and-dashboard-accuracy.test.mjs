@@ -215,7 +215,8 @@ test("HTTP: koreksi pengajuan dan penghapusan terbatas data uji di server teriso
       const app = await detail("correct");
       for (const api of [branch, sm, marketing]) {
         const own = await api("applications/correct");
-        assert.ok(!own.can_delete && !own.can_cancel && !own.can_correct_booking && !own.can_restore && !own.correction_state);
+        assert.ok(!own.can_delete && !own.can_cancel && !own.can_correct_booking && !own.can_restore && own.correction_state);
+        assert.equal(own.can_reopen, false); // app "correct" bukan ditolak
         for (const action of ["cancel_application", "restore_application", "correct_booking_rejected"]) {
           await change(api, app, action, {}, 403);
         }

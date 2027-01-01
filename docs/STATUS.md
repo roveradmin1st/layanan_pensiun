@@ -578,3 +578,15 @@ Basis `4af13d3` di atas `a8c3abf`. Kontrak produksi tetap `lp-production-2026110
 - `npm.cmd --prefix landing run build`: lulus (`1583` modul + `9` modul SSR, prerender 20 rute kanonis + `404.html` + `sitemap.xml`).
 - `node ops/browser-smoke.mjs --system-chromium`: **BROWSER PASSED** (`exit 0`, data sintetis, termasuk alur pembatalan, pemulihan, koreksi ke ditolak, penghapusan indikator hijau booking, dan pengecekan viewport ponsel `390x844`).
 - **Status CI & VPS:** Belum terverifikasi CI dan belum diaktifkan di VPS Hostinger sampai `validate.yml` (`event: push`) pada SHA final cabang ini lulus dan artefak `runtime-release-<SHA>` diaktifkan melalui `/usr/local/bin/lp-release`.
+
+### Tambahan Fitur "Ulangi Pengajuan" (`reopen_application`, 2 Januari 2027)
+- Menambahkan aksi `reopen_application` pada `POST /api/applications/:id/action` (terbuka untuk seluruh role yang berhak mengakses pengajuan terkait) guna menyalin pengajuan berstatus **Ditolak Bank** ke pengajuan baru di tahap `upload_dokumen` dengan nomor baru (`APP-YYYYMM-NNNN`), menyalin seluruh dokumen & BLOB SQLite (`uploaded_files`) ke `file_id` baru, memulihkan status lead menjadi `proses`, mempertahankan pengajuan lama sebagai riwayat `ditolak` (`reopened_to_app_no`) tanpa booking ganda, dan mengunci duplikasi ulangi (HTTP `409` jika sudah pernah diulangi atau terlindungi klaim aktif/PAID).
+- UI/UX `Progress.jsx` & `ApplicationCorrectionDialog.jsx`: kartu khusus berwarna primer brand di bagian atas detail pengajuan ditolak bank (menampilkan alasan penolakan, penjelasan efek salin data & dokumen, tombol **Ulangi Pengajuan**, serta auto-buka pengajuan baru setelah berhasil dibuat), badge asal `Pengajuan ulang dari ...`, serta status terkunci bila sudah pernah diulangi.
+- **Bukti lokal Windows (worktree):**
+  - `node ops/check-invariants.mjs`: **LULUS** (91 berkas sumber).
+  - `npm.cmd --prefix backend test`: **143/143 LULUS, 0 gagal** (termasuk 6 tes baru `tests/reopen-application.test.mjs`).
+  - `npm.cmd --prefix frontend run build`: **LULUS** (`2619` modul).
+  - `npm.cmd --prefix landing run build`: **LULUS** (`1583` modul + `9` modul SSR, 20 rute SSG).
+  - `node ops/browser-smoke.mjs --system-chromium`: **BROWSER PASSED** (`exit 0`).
+  - UAT lokal terhadap salinan DB backup VPS (`APP-202611-0006` → `APP-202701-0015`): 8/8 dokumen PDF tersalin & dapat diunduh (`HTTP 200`), pengajuan asli tetap `ditolak` dengan `can_reopen: false`, dan percobaan ulangi ganda ditolak `HTTP 409`.
+

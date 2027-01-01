@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg } from "../../lib/api";
 import { Button } from "../ui/button";
@@ -14,28 +14,39 @@ const ACTIONS = {
     label: "Koreksi menjadi Ditolak Bank",
     description: "Gunakan jika bank menolak pengajuan yang keliru tercatat sebagai Booking/Live. Pengajuan ini tidak lagi dihitung sebagai booking.",
     success: "Status pengajuan diubah menjadi Ditolak Bank.",
+    placeholder: "Contoh: Bank menginformasikan pembatalan pencairan setelah input booking.",
   },
   cancel_application: {
     capability: "can_cancel",
     label: "Batalkan pengajuan",
     description: "Pengajuan keluar dari proses aktif. Data dan dokumen tetap tersimpan, tetapi tidak dapat diubah selama pengajuan dibatalkan.",
     success: "Pengajuan dibatalkan.",
+    placeholder: "Contoh: Nasabah membatalkan pengajuan / salah input data uji.",
   },
   restore_application: {
     capability: "can_restore",
     label: "Pulihkan pengajuan",
     description: "Pengajuan akan kembali ke status sebelum dibatalkan. Periksa nomor dan nama nasabah sebelum memulihkan.",
     success: "Pengajuan dipulihkan.",
+    placeholder: "Contoh: Nasabah mengonfirmasi lanjut proses pengajuan.",
+  },
+  reopen_application: {
+    capability: "can_reopen",
+    label: "Ulangi Pengajuan",
+    description: "Sistem akan membuat pengajuan baru di tahap Upload Dokumen dengan menyalin data nasabah dan dokumen yang sudah diunggah agar tim tidak perlu input ulang dari awal. Pengajuan lama tetap tersimpan sebagai riwayat Ditolak Bank.",
+    success: "Pengajuan baru berhasil dibuat. Silakan lanjutkan proses dari tahap Upload Dokumen.",
+    placeholder: "Contoh: Ajukan ulang ke bank mitra lain / perbaikan berkas sesuai catatan penolakan.",
   },
   delete_application: {
     capability: "can_delete",
     label: "Hapus permanen",
     description: "Data uji ini akan dihapus secara permanen. Pengajuan yang sudah dihapus tidak dapat dipulihkan.",
     success: "Pengajuan dihapus permanen.",
+    placeholder: "Contoh: Hapus data uji coba yang sudah dibatalkan.",
   },
 };
 
-function CorrectionForm({ app, action, onClose, onChanged, onDeleted, busy, setBusy }) {
+function CorrectionForm({ app, action, onClose, onChanged, onDeleted, onReopened, busy, setBusy }) {
   const [reason, setReason] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [dummy, setDummy] = useState(false);
@@ -45,6 +56,7 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, busy, setB
   const note = reason.trim();
   const valid = note.length >= 5 && note.length <= 240 && confirmation === app.app_no;
   const deleting = action === "delete_application";
+  const reopening = action === "reopen_application";
 
   const submit = async (event) => {
     event.preventDefault();
@@ -53,13 +65,15 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, busy, setB
     setError("");
     const path = `/applications/${app.id}`;
     const check = { confirm_app_no: confirmation, expected_state: app.correction_state };
+    let created = null;
     try {
       if (deleting) {
         await api.delete(path, { data: { ...check, reason: note } });
       } else {
         const body = { ...check, action, note };
         if (action === "cancel_application") body.dummy = dummy;
-        await api.post(`${path}/action`, body);
+        const res = await api.post(`${path}/action`, body);
+        created = res?.data || null;
       }
     } catch (err) {
       const stale = err.response?.status === 409;
@@ -69,9 +83,14 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, busy, setB
     } finally {
       setBusy(false);
     }
-    toast.success(config.success);
+    if (reopening && created?.app_no) {
+      toast.success(`Pengajuan baru ${created.app_no} berhasil dibuat dan dibuka di tahap Upload Dokumen.`);
+    } else {
+      toast.success(config.success);
+    }
     onClose();
     if (deleting) onDeleted();
+    else if (reopening && onReopened) onReopened(created);
     else onChanged();
   };
 
@@ -89,14 +108,16 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, busy, setB
         </label>
       )}
       <div className="space-y-1.5">
-        <Label htmlFor="correction-reason">Alasan (5–240 karakter)</Label>
+        <Label htmlFor="correction-reason">{reopening ? "Alasan pengajuan ulang (5–240 karakter)" : "Alasan (5–240 karakter)"}</Label>
         <Textarea id="correction-reason" data-testid="correction-reason" rows={3} required maxLength={240}
+          placeholder={config.placeholder}
           value={reason} onChange={(e) => setReason(e.target.value)} disabled={busy || conflict} />
         <p className="text-xs text-slate-600">{note.length}/240 karakter</p>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="correction-app-no">Ketik nomor pengajuan <strong className="break-all font-mono">{app.app_no}</strong></Label>
         <Input id="correction-app-no" data-testid="correction-app-no" required autoComplete="off" spellCheck={false}
+          placeholder={app.app_no}
           value={confirmation} onChange={(e) => setConfirmation(e.target.value)} disabled={busy || conflict} />
         {confirmation && confirmation !== app.app_no && <p className="text-xs text-red-700">Nomor pengajuan belum cocok.</p>}
       </div>
@@ -107,8 +128,15 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, busy, setB
           <Button type="button" onClick={() => { onClose(); onChanged(); }}>Muat ulang</Button>
         ) : (
           <Button type="submit" data-testid="correction-submit" disabled={busy || !valid}
-            className={`h-auto min-h-10 whitespace-normal ${action === "restore_application" ? "" : "bg-red-700 text-white hover:bg-red-800"}`}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />}{config.label}
+            className={`h-auto min-h-10 whitespace-normal ${
+              reopening
+                ? "bg-[#5720B8] text-white hover:bg-[#461796]"
+                : action === "restore_application"
+                ? ""
+                : "bg-red-700 text-white hover:bg-red-800"
+            }`}>
+            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : reopening ? <RotateCcw className="mr-1.5 h-4 w-4" /> : null}
+            {config.label}
           </Button>
         )}
       </DialogFooter>
@@ -116,16 +144,24 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, busy, setB
   );
 }
 
-export default function ApplicationCorrectionDialog({ app, action, onChanged, onDeleted }) {
+export default function ApplicationCorrectionDialog({ app, action, onChanged, onDeleted, onReopened }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const config = ACTIONS[action];
   if (app[config.capability] !== true) return null;
+  const reopening = action === "reopen_application";
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" data-testid={`action-${action}`} disabled={!app.app_no || !app.correction_state}
-          className={`h-auto min-h-10 whitespace-normal ${action === "delete_application" ? "border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800" : ""}`}>
+        <Button type="button" variant={reopening ? "default" : "outline"} data-testid={`action-${action}`} disabled={!app.app_no || !app.correction_state}
+          className={`h-auto min-h-10 whitespace-normal ${
+            reopening
+              ? "bg-[#5720B8] text-white hover:bg-[#461796]"
+              : action === "delete_application"
+              ? "border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+              : ""
+          }`}>
+          {reopening && <RotateCcw className="mr-1.5 h-4 w-4" />}
           {config.label}
         </Button>
       </DialogTrigger>
@@ -134,7 +170,7 @@ export default function ApplicationCorrectionDialog({ app, action, onChanged, on
           <DialogTitle>{config.label}</DialogTitle>
           <DialogDescription>{config.description}</DialogDescription>
         </DialogHeader>
-        <CorrectionForm app={app} action={action} onClose={() => setOpen(false)} onChanged={onChanged} onDeleted={onDeleted} busy={busy} setBusy={setBusy} />
+        <CorrectionForm app={app} action={action} onClose={() => setOpen(false)} onChanged={onChanged} onDeleted={onDeleted} onReopened={onReopened} busy={busy} setBusy={setBusy} />
       </DialogContent>
     </Dialog>
   );

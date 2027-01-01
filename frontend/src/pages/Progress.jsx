@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive, Plus, Save, FileClock } from "lucide-react";
+import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive, Plus, Save, FileClock, RotateCcw } from "lucide-react";
 import { api, errMsg, openFile, downloadFile } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { fmtDate, fmtDateTime, rp } from "../lib/format";
@@ -24,6 +24,7 @@ const CORRECTION_LABELS = {
   correct_booking_rejected: "Booking dikoreksi menjadi Ditolak Bank",
   cancel_application: "Pengajuan dibatalkan",
   restore_application: "Pengajuan dipulihkan",
+  reopened: "Pengajuan diulangi",
 };
 const PARTY = {
   marketing: "Marketing",
@@ -928,7 +929,7 @@ function NewAppDraftDialog({ open, onOpenChange, user, banks, prefillLeadId, onC
   );
 }
 
-function AppDetail({ appId, banks, onClose, onChanged }) {
+function AppDetail({ appId, banks, onClose, onChanged, onSelectApp }) {
   const { user } = useAuth();
   const [app, setApp] = useState(null);
   const latestRequest = useRef(0);
@@ -948,7 +949,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
     return () => { latestRequest.current++; };
   }, [load]);
   const changed = () => { load(); onChanged(); };
-  const { stopped, booking, cancelled } = app ? progressStatus(app) : {};
+  const { stopped, booking, cancelled, rejected } = app ? progressStatus(app) : {};
   const editable = Boolean(app) && !stopped && !booking;
   const canReview = ["super_admin", "admin_ops", "admin_branch"].includes(user?.role);
   const isFieldUploader = ["marketing", "sales_manager"].includes(user?.role);
@@ -1025,8 +1026,63 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
                     Dapem: <b>{app.dapem}</b>
                   </span>
                 )}
+                {app.reopened_from_app_no && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-[#351080]" data-testid="badge-reopened-from">
+                    <RotateCcw className="h-3 w-3" />
+                    Pengajuan ulang dari {app.reopened_from_app_no}
+                  </span>
+                )}
               </div>
             </SheetHeader>
+
+            {rejected && !cancelled && (
+              <section
+                className="rounded-xl border border-purple-200 bg-purple-50/60 p-4 space-y-3"
+                data-testid="reopen-application-card"
+              >
+                <div className="space-y-1">
+                  <p className="font-display text-sm font-bold text-[#17223B]">
+                    {app.reopened_to_app_no
+                      ? "Pengajuan Ini Sudah Diulangi"
+                      : "Pengajuan Ditolak Bank — Ajukan Ulang Tanpa Input Dari Awal"}
+                  </p>
+                  {app.reject_reason && (
+                    <p className="text-xs text-red-800 bg-red-50/90 border border-red-200/80 rounded-lg px-2.5 py-1.5">
+                      <b>Alasan penolakan:</b> {app.reject_reason}
+                    </p>
+                  )}
+                  {app.reopened_to_app_no ? (
+                    <p className="text-xs text-slate-700">
+                      Sudah dibuatkan pengajuan baru dengan nomor <b className="font-mono text-[#351080]">{app.reopened_to_app_no}</b>. Riwayat penolakan ini tetap tersimpan dan tidak dapat diulangi kembali untuk mencegah duplikasi.
+                    </p>
+                  ) : app.can_reopen ? (
+                    <p className="text-xs text-slate-700">
+                      Data nasabah dan dokumen yang sudah diunggah akan otomatis disalin ke pengajuan baru di tahap <b>Upload Dokumen</b> sehingga tim bisa langsung melengkapi atau mengganti bank tujuan.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-amber-900">
+                      {app.action_protection_reason || "Pengajuan ini saat ini tidak dapat diulangi."}
+                    </p>
+                  )}
+                </div>
+                {app.can_reopen && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ApplicationCorrectionDialog
+                      key={`${app.id}-${app.correction_state}-reopen_application`}
+                      action="reopen_application"
+                      app={app}
+                      onChanged={() => { setApp(null); changed(); }}
+                      onDeleted={() => { onClose(); onChanged(); }}
+                      onReopened={(created) => {
+                        onChanged();
+                        if (created?.id && onSelectApp) onSelectApp(created.id);
+                        else { setApp(null); load(); }
+                      }}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
 
             {!stopped && app.pending?.note && (
               <div className="flex gap-2.5 rounded-xl border border-[#F28A19]/30 bg-[#F28A19]/8 p-3.5 text-sm text-[#9A5200]" data-testid="pending-note">
@@ -1377,7 +1433,7 @@ export default function Progress() {
         {data && !data.items.length && <Empty text="Belum ada pengajuan" />}
         {data && <Pager page={page} pageSize={10} total={data.total} onPage={setPage} testid="progress-pager" />}
       </div>
-      <AppDetail appId={openId} banks={banks} onClose={close} onChanged={load} />
+      <AppDetail appId={openId} banks={banks} onClose={close} onChanged={load} onSelectApp={setOpenId} />
       <NewAppDraftDialog
         open={newDraftOpen}
         onOpenChange={(o) => {
