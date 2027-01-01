@@ -280,9 +280,9 @@ test("HTTP: koreksi pengajuan dan penghapusan terbatas data uji di server teriso
       const app = await detail("reversible");
       const before = (await sa("dashboard")).financials;
       assert.ok(app.can_cancel && await eligible(app.id));
-      await change(ops, app, "cancel_application", { dummy: true });
+      await change(ops, app, "cancel_application", { dummy: false });
       const cancelled = await detail(app.id);
-      assert.ok(cancelled.is_cancelled && cancelled.is_dummy && cancelled.can_restore && !cancelled.can_delete);
+      assert.ok(cancelled.is_cancelled && !cancelled.is_dummy && cancelled.can_restore && !cancelled.can_delete);
       assert.equal(cancelled.is_booking_live, false);
       assert.deepEqual(cancelled.booking, app.booking);
       assert.equal((await sa("applications?q=lead-reversible")).total, 0);
@@ -318,29 +318,49 @@ test("HTTP: koreksi pengajuan dan penghapusan terbatas data uji di server teriso
       assert.equal((await detail("sibling")).is_booking_live, true);
     });
 
-    await t.test("Dokumen, riwayat versi, kedua arah simulasi, klaim ditolak dan batal bukan dummy tetap terlindungi", async () => {
-      for (const id of ["docs", "history", "sim", "reverse", "declined", "legacy"]) {
+    await t.test("Klaim ditolak dan batal bukan dummy tetap terlindungi; dummy dengan dokumen/simulasi/riwayat dapat dibersihkan aman", async () => {
+      // 1. Batal BUKAN dummy (docs, legacy) dan klaim ditolak (declined) tetap terkunci dari penghapusan
+      for (const [id, isDummy, expectedCode] of [["docs", false, "NOT_CANCELLED_DUMMY"], ["legacy", false, "NOT_CANCELLED_DUMMY"], ["declined", true, "HAS_CLAIM"]]) {
         const app = await detail(id);
-        await change(ops, app, "cancel_application", { dummy: id !== "legacy" });
+        await change(ops, app, "cancel_application", { dummy: isDummy });
         const cancelled = await detail(id);
         assert.equal(cancelled.can_delete, false);
+        assert.equal(cancelled.delete_protection_code, expectedCode);
         assert.deepEqual(cancelled.pending, app.pending);
         assert.deepEqual(cancelled.checklist, app.checklist);
         const blocked = await purge(sa, cancelled, 409);
         assert.equal(blocked.error_code, "APPLICATION_PROTECTED");
-        assert.ok(blocked.protection_code);
+        assert.equal(blocked.protection_code, expectedCode);
       }
       await ops("applications/docs/draft", "PATCH", { lead_name: "Perubahan terlarang" }, 409);
       await ops("applications/docs/documents/kk/review", "POST", { status: "ditolak", note: reason, expected_version: 1 }, 409);
       await sa("leads/lead-docs", "DELETE", { reason }, 409);
-      const cancelled = await detail("docs");
-      await change(ops, cancelled, "restore_application");
-      assert.deepEqual((await detail("docs")).checklist, cancelled.checklist);
+      const cancelledDocs = await detail("docs");
+      await change(ops, cancelledDocs, "restore_application");
+      assert.deepEqual((await detail("docs")).checklist, cancelledDocs.checklist);
+
+      // 2. Pilihan B: data uji (dummy: true) tanpa klaim yang punya simulasi / riwayat dapat dihapus aman tanpa menghapus simulasi
+      for (const id of ["history", "sim", "reverse"]) {
+        const app = await detail(id);
+        await change(ops, app, "cancel_application", { dummy: true });
+        const cancelled = await detail(id);
+        assert.equal(cancelled.can_delete, true);
+        const purged = await purge(sa, cancelled, 200);
+        assert.equal(purged.ok, true);
+        await sa(`applications/${id}`, "GET", undefined, 404);
+      }
     });
 
-    await t.test("Purge hanya dummy bersih; audit, lead dan nomor tetap ada sesudah penghapusan", async () => {
+    await t.test("Purge dummy membersihkan BLOB eksklusif, melepas tautan simulasi, serta menjaga audit, lead, nomor & dokumen aktif lain", async () => {
       const create = (name) => ops("applications/draft", "POST", { lead_name: name, bank_key: "ams2", marketing_id: "marketing" }, 201);
       const app = await detail((await create("Dummy Khusus Uji")).id);
+      const dummyBlobId = `appdoc-${app.id}-kk-v1`;
+      const seedBlob = runFixture(fixture, `
+        import { saveUploadedFile } from './src/db/database.js';
+        saveUploadedFile(${JSON.stringify(dummyBlobId)}, 'dummy.pdf', 'application/pdf', Buffer.from('%PDF-1.4 dummy'));
+      `, "development");
+      assert.equal(seedBlob.status, 0, seedBlob.stderr);
+
       await purge(ops, app, 409);
       await change(sa, app, "cancel_application", { dummy: true });
       const cancelled = await detail(app.id);
@@ -361,14 +381,18 @@ test("HTTP: koreksi pengajuan dan penghapusan terbatas data uji di server teriso
         const no = ${JSON.stringify(app.app_no)};
         assert.ok(store.meta.purged_application_numbers.includes(no));
         const logs = store.audit_logs.filter((e) => e.action === 'delete_application');
-        assert.equal(logs.length, 1);
-        assert.equal(logs[0].user_id, 'admin_ops');
-        assert.ok((logs[0].entity + logs[0].detail).includes(no));
-        assert.ok(logs[0].detail.includes(${JSON.stringify(reason)}));
-        assert.doesNotMatch(logs[0].detail, /Dummy Khusus Uji/);
+        assert.equal(logs.length, 4);
+        const lastLog = logs.find((e) => (e.entity + e.detail).includes(no));
+        assert.ok(lastLog);
+        assert.equal(lastLog.user_id, 'admin_ops');
+        assert.ok((lastLog.entity + lastLog.detail).includes(no));
+        assert.ok(lastLog.detail.includes(${JSON.stringify(reason)}));
+        assert.doesNotMatch(lastLog.detail, /Dummy Khusus Uji/);
+        assert.ok(!getUploadedFile(${JSON.stringify(dummyBlobId)}));
         assert.ok(getUploadedFile(${JSON.stringify(docId)}));
         assert.equal(store.claims.length, 6);
         assert.equal(store.simulations.length, 2);
+        assert.equal(store.simulations.find((s) => s.id === 'sim-reverse').application_id, undefined);
         assert.equal(store.applications.find((a) => a.id === 'correct').prior_booking.booking.credit_no, 'SYNTHETIC-CREDIT');
       `, "production");
       assert.equal(check.status, 0, check.stderr);

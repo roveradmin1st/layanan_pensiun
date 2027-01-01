@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, errMsg } from "../../lib/api";
 import { Button } from "../ui/button";
@@ -101,10 +101,13 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, onReopened
         <p>{app.bank_name} • {app.branch}</p>
       </div>
       {action === "cancel_application" && (
-        <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-800">
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm text-slate-800">
           <input type="checkbox" checked={dummy} onChange={(e) => setDummy(e.target.checked)} disabled={busy || conflict}
-            className="mt-0.5 h-4 w-4 shrink-0" data-testid="correction-dummy" />
-          Tandai sebagai data uji (dummy), bukan pengajuan nasabah nyata.
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#5720B8]" data-testid="correction-dummy" />
+          <span>
+            <strong className="block font-semibold text-slate-900">Tandai sebagai data uji (dummy)</strong>
+            <span className="text-xs text-slate-600">Centang jika ini data uji / salah input agar tombol Hapus Permanen terbuka setelah dibatalkan.</span>
+          </span>
         </label>
       )}
       <div className="space-y-1.5">
@@ -135,7 +138,7 @@ function CorrectionForm({ app, action, onClose, onChanged, onDeleted, onReopened
                 ? ""
                 : "bg-red-700 text-white hover:bg-red-800"
             }`}>
-            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : reopening ? <RotateCcw className="mr-1.5 h-4 w-4" /> : null}
+            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : reopening ? <RotateCcw className="mr-1.5 h-4 w-4" /> : deleting ? <Trash2 className="mr-1.5 h-4 w-4" /> : null}
             {config.label}
           </Button>
         )}
@@ -150,6 +153,7 @@ export default function ApplicationCorrectionDialog({ app, action, onChanged, on
   const config = ACTIONS[action];
   if (app[config.capability] !== true) return null;
   const reopening = action === "reopen_application";
+  const deleting = action === "delete_application";
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
       <DialogTrigger asChild>
@@ -162,6 +166,7 @@ export default function ApplicationCorrectionDialog({ app, action, onChanged, on
               : ""
           }`}>
           {reopening && <RotateCcw className="mr-1.5 h-4 w-4" />}
+          {deleting && <Trash2 className="mr-1.5 h-4 w-4" />}
           {config.label}
         </Button>
       </DialogTrigger>

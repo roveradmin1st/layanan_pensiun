@@ -6164,32 +6164,97 @@ function correctionLock(claims) {
 }
 
 function purgeLock(store, a, claims) {
-  if (!isCancelledApp(a) || a.is_dummy !== true) return ["NOT_CANCELLED_DUMMY", "Hanya data uji yang sudah dibatalkan dapat dihapus."];
+  if (!isCancelledApp(a) || a.is_dummy !== true) {
+    return ["NOT_CANCELLED_DUMMY", "Hanya data uji yang sudah dibatalkan (dicentang dummy) yang dapat dihapus permanen."];
+  }
   if (claims.length || a.claim_id || a.claim) return ["HAS_CLAIM", "Riwayat klaim harus dipertahankan."];
-  if (a.sim_id || store.simulations.some((s) => linkedToApplication(s, a))) {
-    return ["HAS_SIMULATION", "Pengajuan terhubung dengan simulasi."];
-  }
-  const safeActions = ["created", "saved_draft", "cancel_application", "restore_application"];
-  if (a.stage !== "upload_dokumen" || a.stage_index !== 0 || isRejectedApp(a) || a.reject_reason ||
-      a.booking || a.prior_booking || a.credit_no || a.ref_no ||
-      (a.pending && !["draft", "upload_dokumen"].includes(a.pending.type)) ||
-      Object.keys(a.stage_data || {}).some((key) => key !== "upload_dokumen") ||
-      !Array.isArray(a.history) || a.history.some((h) => !safeActions.includes(h.action))) {
-    return ["HAS_TRANSACTION", "Tahap atau riwayat pengajuan ini harus dipertahankan."];
-  }
-  // Legacy BLOB juga dapat ada tanpa file_id di checklist. Periksa ID saja, tanpa memuat isi.
-  const prefix = `appdoc-${a.id}-`;
-  if (!Array.isArray(a.checklist) || a.checklist.some((d) => !d?.key || d.filename || d.file_id || d.uploaded_at ||
-      d.status || d.versions || d.reviewed_at || d.sha256 || d.version_history?.length) ||
-      a.file_id || a.documents?.length || a.version_history?.length ||
-      db.prepare("SELECT 1 FROM uploaded_files WHERE id >= ? AND id < ? LIMIT 1").get(prefix, `appdoc-${a.id}.`)) {
-    return ["HAS_DOCUMENTS", "Dokumen dan riwayat versinya harus dipertahankan."];
-  }
-  if (store.applications.some((other) => other.id !== a.id && other.app_no === a.app_no) ||
-      store.leads.some((l) => linkedToApplication(l, a)) || store.lead_requests.some((r) => linkedToApplication(r, a))) {
+  if (store.applications.some((other) =>
+      other.id !== a.id &&
+      (other.app_no === a.app_no || other.reopened_from_id === a.id || (a.app_no && other.reopened_from_app_no === a.app_no))
+    ) ||
+    store.leads.some((l) => linkedToApplication(l, a)) ||
+    store.lead_requests.some((r) => linkedToApplication(r, a))) {
     return ["HAS_REFERENCE", "Nomor tidak unik atau pengajuan masih dirujuk data lain."];
   }
   return null;
+}
+
+function purgeDummyApplicationInStore(store, a, now) {
+  const referenced = new Set();
+  for (const other of store.applications || []) {
+    if (!other || other.id === a.id) continue;
+    if (other.file_id) referenced.add(other.file_id);
+    for (const ver of other.version_history || []) {
+      if (ver?.file_id) referenced.add(ver.file_id);
+    }
+    for (const doc of other.checklist || []) {
+      const fid = documentFileId(other, doc);
+      if (fid) referenced.add(fid);
+      if (doc?.file_id) referenced.add(doc.file_id);
+      for (const ver of doc?.version_history || []) {
+        if (ver?.file_id) referenced.add(ver.file_id);
+      }
+    }
+  }
+  for (const claim of store.claims || []) {
+    if (claim.booking_file_id) referenced.add(claim.booking_file_id);
+    if (claim.payment_file_id) referenced.add(claim.payment_file_id);
+    if (claim.id) {
+      referenced.add(`${claim.id}-booking`);
+      referenced.add(`${claim.id}-payment`);
+    }
+  }
+  for (const lead of store.leads || []) {
+    for (const doc of lead.documents || []) {
+      if (doc?.id) referenced.add(doc.id);
+    }
+  }
+
+  const candidateFiles = new Set();
+  if (a.file_id) candidateFiles.add(a.file_id);
+  for (const ver of a.version_history || []) {
+    if (ver?.file_id) candidateFiles.add(ver.file_id);
+  }
+  for (const doc of a.checklist || []) {
+    const fid = documentFileId(a, doc);
+    if (fid) candidateFiles.add(fid);
+    if (doc?.file_id) candidateFiles.add(doc.file_id);
+    for (const ver of doc?.version_history || []) {
+      if (ver?.file_id) candidateFiles.add(ver.file_id);
+    }
+  }
+  const prefix = `appdoc-${a.id}-`;
+  for (const row of db.prepare("SELECT id FROM uploaded_files WHERE id >= ? AND id < ?").all(prefix, `appdoc-${a.id}.`)) {
+    if (row?.id) candidateFiles.add(row.id);
+  }
+  for (const fid of candidateFiles) {
+    if (fid && !referenced.has(fid)) {
+      deleteUploadedFile(fid);
+    }
+  }
+
+  for (const sim of store.simulations || []) {
+    if (!sim) continue;
+    const linked = linkedToApplication(sim, a);
+    if (linked) {
+      delete sim.application_id;
+      delete sim.app_no;
+    }
+    if (((a.sim_id && sim.id === a.sim_id) || linked) && (sim.status === "submitted" || sim.status === "converted")) {
+      sim.status = "saved";
+    }
+  }
+
+  for (const parent of store.applications || []) {
+    if (parent && parent.id !== a.id && a.app_no && parent.reopened_to_app_no === a.app_no) {
+      delete parent.reopened_to_app_no;
+    }
+  }
+
+  (store.meta.purged_application_numbers ??= []).push(a.app_no);
+  const idx = store.applications.indexOf(a);
+  if (idx !== -1) store.applications.splice(idx, 1);
+  if (a.lead_id) syncApplicationLead(store, a.lead_id, now);
 }
 
 function correctionCapabilities(store, a) {
@@ -6255,8 +6320,7 @@ function handleCorrection(req, res, store, a, action) {
   let reopenedApp = null;
   withTransaction(() => {
     if (deleting) {
-      (store.meta.purged_application_numbers ??= []).push(a.app_no);
-      store.applications.splice(store.applications.indexOf(a), 1);
+      purgeDummyApplicationInStore(store, a, now);
     } else {
       if (action === "correct_booking_rejected") {
         rejectApplication(a, req.user, reason.value, now);

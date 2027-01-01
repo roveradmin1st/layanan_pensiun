@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive, Plus, Save, FileClock, RotateCcw } from "lucide-react";
+import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive, Plus, Save, FileClock, RotateCcw, Trash2 } from "lucide-react";
 import { api, errMsg, openFile, downloadFile } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { fmtDate, fmtDateTime, rp } from "../lib/format";
@@ -10,7 +10,6 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
 import { Button } from "../components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import CurrencyInput from "../components/calc/CurrencyInput";
@@ -965,18 +964,32 @@ function AppDetail({ appId, banks, onClose, onChanged, onSelectApp }) {
     app.stage === "upload_dokumen" &&
     !(isFieldUploader && app.pending?.party === "admin_ops" && app.pending?.type === "pemeriksaan");
   return (
-    <Sheet open={!!appId} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto bg-white sm:max-w-2xl" data-testid="app-detail-sheet">
-        {!app ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#5720B8]" /></div> : (
+    <Dialog open={!!appId} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        className="w-[calc(100%-1.25rem)] max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xl sm:w-[92vw] sm:p-6"
+        data-testid="app-detail-sheet"
+      >
+        <DialogDescription className="sr-only">
+          Detail progres pengajuan, dokumen calon debitur, tindakan tahapan, dan koreksi pengajuan.
+        </DialogDescription>
+        {!app ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-20">
+            <DialogHeader className="sr-only">
+              <DialogTitle>Memuat detail pengajuan</DialogTitle>
+            </DialogHeader>
+            <Loader2 className="h-6 w-6 animate-spin text-[#5720B8]" />
+            <span className="text-xs text-slate-500">Memuat detail pengajuan…</span>
+          </div>
+        ) : (
           <div className="space-y-6">
-            <SheetHeader className="text-left border-b border-slate-100 pb-4">
-              <div className="flex items-center justify-between gap-2">
+            <DialogHeader className="text-left border-b border-slate-100 pb-4 pr-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-xs font-bold text-[#5720B8]">{app.app_no}</span>
                 <PendingBadge app={app} />
               </div>
-              <SheetTitle className="font-display text-2xl font-bold uppercase text-[#17223B]" data-testid="app-detail-name">
+              <DialogTitle className="font-display text-2xl font-bold uppercase text-[#17223B]" data-testid="app-detail-name">
                 {app.lead_name}
-              </SheetTitle>
+              </DialogTitle>
 
               {/* Stat & Info Cards */}
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1033,7 +1046,7 @@ function AppDetail({ appId, banks, onClose, onChanged, onSelectApp }) {
                   </span>
                 )}
               </div>
-            </SheetHeader>
+            </DialogHeader>
 
             {rejected && !cancelled && (
               <section
@@ -1154,17 +1167,39 @@ function AppDetail({ appId, banks, onClose, onChanged, onSelectApp }) {
             )}
 
             {isCentral(user) && (
-              <section className="space-y-2 rounded-xl border border-slate-200 p-4" data-testid="application-corrections">
-                <h3 className="font-display text-sm font-bold text-[#17223B]">Koreksi pengajuan</h3>
+              <section className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-4" data-testid="application-corrections">
+                <div className="space-y-0.5">
+                  <h3 className="font-display text-sm font-bold text-[#17223B]">Koreksi & Penghapusan Data Uji</h3>
+                  {!cancelled && !app.action_protection_reason && (
+                    <p className="text-xs text-slate-600">
+                      Untuk menghapus permanen data uji (dummy): klik <b>Batalkan pengajuan</b> dan centang penanda data uji, lalu tombol <b>Hapus permanen</b> akan terbuka.
+                    </p>
+                  )}
+                </div>
                 {app.action_protection_reason && <p className="text-sm text-amber-900">{app.action_protection_reason}</p>}
-                {!app.action_protection_reason && app.delete_protection_reason && (
-                  <p className="text-xs text-slate-700">Penghapusan dibatasi: {app.delete_protection_reason}</p>
+                {cancelled && !app.action_protection_reason && app.delete_protection_reason && (
+                  <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5">
+                    Penghapusan dibatasi: {app.delete_protection_reason}
+                  </p>
                 )}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {(cancelled ? ["restore_application", "delete_application"] : ["correct_booking_rejected", "cancel_application"]).map((action) => (
                     <ApplicationCorrectionDialog key={`${app.id}-${app.correction_state}-${action}`} action={action} app={app}
                       onChanged={() => { setApp(null); changed(); }} onDeleted={() => { onClose(); onChanged(); }} />
                   ))}
+                  {cancelled && !app.can_delete && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled
+                      data-testid="action-delete_application-disabled"
+                      title={app.delete_protection_reason || "Pengajuan ini dilindungi dan tidak dapat dihapus permanen."}
+                      className="h-auto min-h-10 border-slate-200 text-slate-400"
+                    >
+                      <Trash2 className="mr-1.5 h-4 w-4" />
+                      Hapus permanen (Terkunci)
+                    </Button>
+                  )}
                 </div>
               </section>
             )}
@@ -1187,8 +1222,8 @@ function AppDetail({ appId, banks, onClose, onChanged, onSelectApp }) {
             </div>
           </div>
         )}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 
