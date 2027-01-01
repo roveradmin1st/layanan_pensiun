@@ -3,6 +3,7 @@
 // ============================================================================
 
 import express from "express";
+import { buildDashboardMetrics, countRecentActivities } from "./utils/dashboard-metrics.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
@@ -51,6 +52,7 @@ import {
 } from "./engines/calc-engine.js";
 import {
   activateLegacyBniFleksi,
+  db,
   getStore,
   saveStore,
   withTransaction,
@@ -92,6 +94,9 @@ import {
   prependLeadSystemActivity
 } from "./engines/lead-distribution-engine.js";
 import { todayWibIso, yearMonthWibCompact, isoTimestampToWibDate } from "./utils/time-wib.js";
+import {
+  effectiveStage, isBookingLiveApp, isCancelledApp, isDraftApp, isRejectedApp, syncApplicationLead
+} from "./utils/application-predicates.js";
 import {
   sanitizeReferralCode,
   resolveUserReferralCode,
@@ -182,6 +187,12 @@ function parseBoundedPageSize(raw, defaultSize = 10, maxSize = MAX_PAGE_SIZE) {
   const n = Number.parseInt(String(raw ?? defaultSize), 10);
   if (!Number.isFinite(n) || n < 1) return defaultSize;
   return Math.min(maxSize, n);
+}
+
+function nextApplicationNo(store, ym) {
+  // Audit log di memori dipangkas; nomor yang dipensiunkan harus tetap dicadangkan.
+  const reserved = (store.meta.purged_application_numbers || []).map((app_no) => ({ app_no }));
+  return nextUniqueDocNo([...store.applications, ...reserved], "app_no", "APP", ym);
 }
 
 function nextUniqueDocNo(items, field, prefix, ym = yearMonthWibCompact()) {
@@ -830,10 +841,11 @@ function serializeClaimForUser(claim, user, store = getStore()) {
   };
 }
 
-function serializeApplicationForUser(appItem, claimSummary = null, store = getStore()) {
+function serializeApplicationForUser(appItem, claimSummary = null, store = getStore(), user = null) {
   if (!appItem) return null;
   const directSm = isDirectSmApplication(store, appItem);
-  const isDraft = Boolean(appItem.is_draft || appItem.pending?.type === "draft");
+  const { prior_booking, ...publicApp } = appItem;
+  const capabilities = isCorrectionAdmin(user) ? correctionCapabilities(store, appItem) : {};
   const normalizedPending =
     directSm && appItem.pending && appItem.pending.party === "marketing"
       ? { ...appItem.pending, party: "sales_manager" }
@@ -859,8 +871,12 @@ function serializeApplicationForUser(appItem, claimSummary = null, store = getSt
       }
     : null;
   return {
-    ...appItem,
-    is_draft: isDraft,
+    ...publicApp,
+    ...capabilities,
+    is_cancelled: isCancelledApp(appItem),
+    is_rejected: isRejectedApp(appItem),
+    is_booking_live: isBookingLiveApp(appItem),
+    is_draft: isDraftApp(appItem),
     draft_notes: appItem.draft_notes || "",
     owner_type: directSm ? "sales_manager" : "marketing",
     pending: normalizedPending,
@@ -1026,20 +1042,10 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
   }
 
   const todayIso = todayWibIso();
-  const growth = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = todayWibIso(Date.now() - i * 86400000);
-    growth.push({
-      date: d,
-      kumulatif: Math.max(1, visibleLeads.length - Math.floor(i / 6)),
-      baru: i % 5 === 0 ? 2 : i % 3 === 0 ? 1 : 0
-    });
-  }
-
-  // Scoped Applications & Claims (exclude drafts from executive revenue/pipeline & productivity KPIs)
   const allVisibleApps = store.applications.filter((a) => canAccessApplication(req.user, a, store));
-  const visibleApps = allVisibleApps.filter((a) => a.is_draft !== true);
-  const draftAppsCount = allVisibleApps.filter((a) => a.is_draft === true && !a.rejected).length;
+  const activeApps = allVisibleApps.filter((a) => !isCancelledApp(a) && !isRejectedApp(a));
+  const visibleApps = activeApps.filter((a) => !isDraftApp(a));
+  const draftAppsCount = activeApps.length - visibleApps.length;
   const visibleClaims = store.claims.filter((c) => canAccessClaim(req.user, c, store));
   const allVisibleSimulations = store.simulations.filter((s) => canAccessSimulation(req.user, s, store));
   const visibleSimulations = allVisibleSimulations.filter((s) => s.status !== "draft");
@@ -1047,42 +1053,14 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
 
   const isCentral = req.user.role === "super_admin" || req.user.role === "admin_ops";
 
-  // Financial Metrics
-  const bookingApps = visibleApps.filter((a) => a.stage === "booking_live" && !a.rejected);
-  const total_booking_volume = bookingApps.reduce((acc, a) => acc + (Number(a.plafond) || 0), 0);
-  
-  // 4% Gross Company Revenue from Bank Partners (Central Admin Only)
-  const est_gross_revenue = isCentral ? Math.round(total_booking_volume * 0.04) : null;
-
-  // Paid claims
-  const paidClaims = visibleClaims.filter((c) => c.status === "PAID");
-  const total_paid_incentives = paidClaims.reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
-
-  // Net Profit: Gross Revenue - Paid Incentives (Central Admin Only)
-  const net_company_profit = isCentral ? Math.max(0, est_gross_revenue - total_paid_incentives) : null;
-
-  // Active Pipeline: Plafond in verification / processing (not rejected, not yet booking)
-  const pipelineApps = visibleApps.filter((a) => a.stage !== "booking_live" && !a.rejected);
-  const pipeline_value = pipelineApps.reduce((acc, a) => acc + (Number(a.plafond) || 0), 0);
-
-  const pending_claims = visibleClaims.filter((c) => ["DRAFT", "SUBMITTED", "REVIEW", "REVISION"].includes(c.status));
-
-  // Benchmark Target:
-  // - Central Admin: Rp 5 Miliar / bulan
-  // - Branch Admin: Rp 1 Miliar / bulan
-  // - Sales Manager: Rp 500 Juta / bulan (atau proporsional jumlah tim)
-  // - Marketing: Rp 250 Juta / bulan
-  const monthly_target =
-    req.user.role === "sales_manager"
-      ? 500000000
-      : req.user.role === "admin_branch"
-      ? 1000000000
-      : req.user.role === "marketing"
-      ? 250000000
-      : 5000000000;
-  const target_progress_pct = Math.round((total_booking_volume / monthly_target) * 1000) / 10;
-  const remaining_target = Math.max(0, monthly_target - total_booking_volume);
-  const pipeline_target_coverage_pct = Math.round((pipeline_value / monthly_target) * 1000) / 10;
+  const metrics = buildDashboardMetrics({
+    applications: allVisibleApps,
+    claims: visibleClaims,
+    leads: visibleLeads,
+    asOf: todayIso,
+    role: req.user.role,
+    isCentral
+  });
 
   if (req.user.role === "marketing") {
     const today_leads = visibleLeads.filter((l) => !l.follow_up_date || l.follow_up_date <= todayIso);
@@ -1093,11 +1071,13 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       }
     }
     recent_activity.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    
-    const myPaid = visibleClaims.filter((c) => c.status === "PAID" && c.marketing_id === req.user.id);
-    const myPaidIncentives = myPaid.reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
 
     return res.json({
+      ...metrics,
+      team_summary: null,
+      marketing_leaderboard: [],
+      marketing_stats: [],
+      total_simulations: visibleSimulations.length,
       total_leads: visibleLeads.length,
       by_status,
       draft_simulations_count: draftSimulationsCount,
@@ -1105,45 +1085,16 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       referral_code: resolveUserReferralCode(req.user) || null,
       follow_up_today: today_leads.length,
       today_leads: today_leads.slice(0, 8).map(serializeLeadForResponse),
-      recent_activity: recent_activity.slice(0, 8),
-      growth,
-      financials: {
-        monthly_target,
-        target_progress_pct,
-        remaining_target,
-        pipeline_target_coverage_pct,
-        total_booking_volume,
-        total_paid_incentives: myPaidIncentives,
-        pipeline_value,
-        booking_count: bookingApps.length,
-        pending_claims_count: pending_claims.length
-      }
+      recent_activity: recent_activity.slice(0, 8)
     });
   }
 
-  // Bank Breakdown
-  const bankMap = {};
-  for (const a of bookingApps) {
-    const bName = a.bank_name || "Lainnya";
-    if (!bankMap[bName]) bankMap[bName] = { name: bName, volume: 0, count: 0 };
-    bankMap[bName].volume += Number(a.plafond) || 0;
-    bankMap[bName].count += 1;
-  }
-  const bank_breakdown = Object.values(bankMap).sort((a, b) => b.volume - a.volume);
-
-  // Branch Breakdown
-  const branchMap = {};
-  for (const a of bookingApps) {
-    const br = a.branch || "PUSAT";
-    if (!branchMap[br]) branchMap[br] = { branch: br, volume: 0, count: 0 };
-    branchMap[br].volume += Number(a.plafond) || 0;
-    branchMap[br].count += 1;
-  }
-  const branch_breakdown = Object.values(branchMap).sort((a, b) => b.volume - a.volume);
-
-  // Marketing Leaderboard & Productivity (Strictly Scoped per Role & SM Team)
+  // Peringkat sepanjang waktu, hanya untuk marketing aktif dalam cakupan pemohon.
+  const TOP_BOOKING_VOLUME = 200_000_000;
+  const PRODUCTIVE_SIMULATIONS = 3;
+  const EVALUATION_LEADS = 5;
   const marketers = store.users.filter((u) => {
-    if (u.role !== "marketing") return false;
+    if (u.role !== "marketing" || u.active === false) return false;
     if (!canAccessUserScope(req.user, u)) return false;
     if (isCentral) return true;
     if (req.user.role === "admin_branch") {
@@ -1157,24 +1108,26 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
 
   const marketing_leaderboard = marketers.map((m) => {
     const mLeads = visibleLeads.filter((l) => l.assigned_to === m.id);
-    const mSims = visibleSimulations.filter((s) => s.marketing_id === m.id || s.created_by === m.id);
-    const mApps = visibleApps.filter((a) => !isDirectSmApplication(store, a) && a.marketing_id === m.id && !a.rejected);
-    const mBookingApps = mApps.filter((a) => a.stage === "booking_live");
+    const mSims = visibleSimulations.filter((s) => (s.marketing_id || s.created_by) === m.id);
+    const mApps = visibleApps.filter((a) => a.marketing_id === m.id && !isDirectSmApplication(store, a));
+    const mBookingApps = mApps.filter(isBookingLiveApp);
     const mBookingVolume = mBookingApps.reduce((acc, a) => acc + (Number(a.plafond) || 0), 0);
     const mPaidClaims = visibleClaims.filter((c) => c.marketing_id === m.id && c.status === "PAID");
     const mPaidIncentives = mPaidClaims.reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
-    const aktivitas_7h = mLeads.reduce((acc, l) => acc + (l.activities?.length || 0), 0);
-    const convRate = mLeads.length > 0 ? Math.round((mBookingApps.length / mLeads.length) * 100) : 0;
+    const aktivitas_7h = countRecentActivities(mLeads, todayIso);
+    const bookedLeadIds = new Set(mBookingApps.map((a) => a.lead_id).filter(Boolean));
+    const converted = mLeads.filter((l) => bookedLeadIds.has(l.id)).length;
+    const convRate = mLeads.length > 0 ? Math.round((converted / mLeads.length) * 100) : 0;
 
     let statusLabel = "Dalam Pipeline";
     let statusTone = "slate";
-    if (mBookingVolume >= 200000000) {
+    if (mBookingVolume >= TOP_BOOKING_VOLUME) {
       statusLabel = "Top Performer";
       statusTone = "emerald";
-    } else if (mBookingVolume > 0 || mSims.length >= 3) {
+    } else if (mBookingVolume > 0 || mSims.length >= PRODUCTIVE_SIMULATIONS) {
       statusLabel = "Aktif & Produktif";
       statusTone = "royal";
-    } else if (mLeads.length >= 5 && mApps.length === 0) {
+    } else if (mLeads.length >= EVALUATION_LEADS && mApps.length === 0) {
       statusLabel = "Perlu Evaluasi";
       statusTone = "amber";
     }
@@ -1188,9 +1141,9 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       manager_id: m.manager_id || null,
       manager_name: mgrObj ? mgrObj.name : (m.manager_name || null),
       assigned: mLeads.length,
-      berhasil: mBookingApps.length,
+      berhasil: converted,
       simulasi: mSims.length,
-      pipeline: mApps.filter((a) => a.stage !== "booking_live").length,
+      pipeline: mApps.length - mBookingApps.length,
       booking_count: mBookingApps.length,
       booking_volume: mBookingVolume,
       paid_incentives: mPaidIncentives,
@@ -1200,31 +1153,6 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       status_tone: statusTone
     };
   }).sort((a, b) => b.booking_volume - a.booking_volume || b.conversion_rate - a.conversion_rate);
-
-  // Financial Trend: 6 Bulan Terakhir
-  const financial_trend = isCentral
-    ? [
-        { bulan: "Mei 26", booking: 85000000, revenue: 3400000, insentif: 1700000, profit: 1700000 },
-        { bulan: "Jun 26", booking: 120000000, revenue: 4800000, insentif: 2400000, profit: 2400000 },
-        { bulan: "Jul 26", booking: 180000000, revenue: 7200000, insentif: 3600000, profit: 3600000 },
-        { bulan: "Ags 26", booking: 210000000, revenue: 8400000, insentif: 4200000, profit: 4200000 },
-        { bulan: "Sep 26", booking: 290000000, revenue: 11600000, insentif: 5800000, profit: 5800000 },
-        {
-          bulan: "Okt 26",
-          booking: Math.max(110000000, total_booking_volume),
-          revenue: Math.max(4400000, est_gross_revenue || 0),
-          insentif: Math.max(2200000, total_paid_incentives),
-          profit: Math.max(2200000, net_company_profit || 0)
-        }
-      ]
-    : [
-        { bulan: "Mei 26", booking: Math.round(total_booking_volume * 0.25), insentif: Math.round(total_paid_incentives * 0.25) },
-        { bulan: "Jun 26", booking: Math.round(total_booking_volume * 0.4), insentif: Math.round(total_paid_incentives * 0.4) },
-        { bulan: "Jul 26", booking: Math.round(total_booking_volume * 0.55), insentif: Math.round(total_paid_incentives * 0.55) },
-        { bulan: "Ags 26", booking: Math.round(total_booking_volume * 0.7), insentif: Math.round(total_paid_incentives * 0.7) },
-        { bulan: "Sep 26", booking: Math.round(total_booking_volume * 0.85), insentif: Math.round(total_paid_incentives * 0.85) },
-        { bulan: "Okt 26", booking: total_booking_volume, insentif: total_paid_incentives }
-      ];
 
   // Scoped recent imports & recent activity
   const recent_imports = (store.imports || []).filter((imp) => canAccessImportBatch(req.user, imp)).slice(0, 5);
@@ -1250,8 +1178,8 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
   const branchSms = store.users.filter(
     (u) => u.role === "sales_manager" && u.active !== false && canAccessBranch(req.user, u.branch) && canAccessUserScope(req.user, u)
   );
-  const directSmApps = visibleApps.filter((a) => isDirectSmApplication(store, a) && !a.rejected);
-  const directSmBookings = directSmApps.filter((a) => a.stage === "booking_live");
+  const directSmApps = visibleApps.filter((a) => isDirectSmApplication(store, a));
+  const directSmBookings = directSmApps.filter(isBookingLiveApp);
 
   res.json({
     total_leads: visibleLeads.length,
@@ -1261,7 +1189,7 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
     draft_simulations_count: draftSimulationsCount,
     draft_applications_count: draftAppsCount,
     referral_code: resolveUserReferralCode(req.user) || null,
-    growth,
+    ...metrics,
     team_summary: {
       role: req.user.role,
       manager_id: req.user.role === "sales_manager" ? req.user.id : null,
@@ -1284,22 +1212,6 @@ app.get("/api/dashboard", requireAuth, (req, res) => {
       direct_sm_booking_count: directSmBookings.length,
       direct_sm_booking_volume: directSmBookings.reduce((acc, a) => acc + (Number(a.plafond) || 0), 0)
     },
-    financials: {
-      monthly_target,
-      target_progress_pct,
-      remaining_target,
-      pipeline_target_coverage_pct,
-      total_booking_volume,
-      est_gross_revenue,
-      total_paid_incentives,
-      net_company_profit,
-      pipeline_value,
-      booking_count: bookingApps.length,
-      pending_claims_count: pending_claims.length
-    },
-    financial_trend,
-    bank_breakdown,
-    branch_breakdown,
     marketing_leaderboard,
     marketing_stats: marketing_leaderboard,
     recent_imports,
@@ -3252,7 +3164,7 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
 
     sim.status = "approved";
     const ym = yearMonthWibCompact();
-    const nextAppNo = nextUniqueDocNo(store.applications, "app_no", "APP", ym);
+    const nextAppNo = nextApplicationNo(store, ym);
     const partnerCfg = store.partner_parameters[sim.bank_key] || store.partner_parameters.ams2;
 
     const fallbackCreatorId = sim.created_by || req.user.id;
@@ -3322,6 +3234,7 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
     };
 
     store.applications.unshift(createdApp);
+    syncApplicationLead(store, createdApp.lead_id, createdApp.created_at);
     addAuditLog(
       req.user,
       asDraft ? "approve_simulation_as_draft" : "approve_simulation",
@@ -3334,7 +3247,7 @@ app.post("/api/simulations/:id/approve", requireAuth, requireRoles("marketing", 
     return createdApp;
   });
 
-  res.json(serializeApplicationForUser(newApp, null, store));
+  res.json(serializeApplicationForUser(newApp, null, store, req.user));
 });
 
 app.post("/api/simulations/:id/cancel", requireAuth, (req, res) => {
@@ -5587,12 +5500,13 @@ app.get("/api/applications", requireAuth, (req, res) => {
         (a.marketing_id && store.users.some((u) => u.id === a.marketing_id && u.manager_id === manager_id))
     );
   }
-  if (stage === "ditolak") list = list.filter((a) => a.rejected);
-  else if (stage === "draft") list = list.filter((a) => !a.rejected && Boolean(a.is_draft || a.pending?.type === "draft"));
-  else if (stage) list = list.filter((a) => a.stage === stage && !a.rejected);
+  if (stage === "cancelled" && !isCorrectionAdmin(req.user)) {
+    return res.status(403).json({ detail: "Daftar pembatalan hanya untuk admin pusat." });
+  }
+  list = list.filter((a) => stage ? effectiveStage(a) === stage : !isCancelledApp(a));
   if (branch) list = list.filter((a) => a.branch === branch);
-  if (date_from) list = list.filter((a) => a.created_at.slice(0, 10) >= date_from);
-  if (date_to) list = list.filter((a) => a.created_at.slice(0, 10) <= date_to);
+  if (date_from) list = list.filter((a) => isoTimestampToWibDate(a.created_at) >= date_from);
+  if (date_to) list = list.filter((a) => isoTimestampToWibDate(a.created_at) <= date_to);
 
   const visibleBranches = Array.from(
     new Set(
@@ -5622,7 +5536,7 @@ app.get("/api/applications", requireAuth, (req, res) => {
 
   const total = list.length;
   const items = list.slice((page - 1) * pageSize, page * pageSize).map((a) =>
-    serializeApplicationForUser(a, claimMap.get(a.id) || null, store)
+    serializeApplicationForUser(a, claimMap.get(a.id) || null, store, req.user)
   );
   res.json({ items, total, page, page_size: pageSize, branches: visibleBranches });
 });
@@ -5753,7 +5667,7 @@ app.post("/api/applications/draft", requireAuth, requireRoles("marketing", "sale
     }
 
     const ym = yearMonthWibCompact();
-    const nextDraftAppNo = nextUniqueDocNo(store.applications, "app_no", "APP", ym);
+    const nextDraftAppNo = nextApplicationNo(store, ym);
     const appObj = {
       id: `app-${crypto.randomUUID()}`,
       app_no: nextDraftAppNo,
@@ -5813,6 +5727,7 @@ app.post("/api/applications/draft", requireAuth, requireRoles("marketing", "sale
     };
 
     store.applications.unshift(appObj);
+    syncApplicationLead(store, appObj.lead_id, nowIso);
     addAuditLog(
       req.user,
       "create_application_draft",
@@ -5823,7 +5738,7 @@ app.post("/api/applications/draft", requireAuth, requireRoles("marketing", "sale
     return appObj;
   });
 
-  res.status(201).json(serializeApplicationForUser(createdDraftApp, null, store));
+  res.status(201).json(serializeApplicationForUser(createdDraftApp, null, store, req.user));
 });
 
 app.patch("/api/applications/:id/draft", requireAuth, requireRoles("marketing", "sales_manager", "admin_branch", "admin_ops", "super_admin"), (req, res) => {
@@ -5833,7 +5748,7 @@ app.patch("/api/applications/:id/draft", requireAuth, requireRoles("marketing", 
   if (!canAccessApplication(req.user, appItem, store)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses pada pengajuan ini." });
   }
-  if (appItem.rejected || appItem.stage === "booking_live") {
+  if (isCancelledApp(appItem) || isRejectedApp(appItem) || appItem.stage === "booking_live") {
     return res.status(409).json({ detail: "Pengajuan final atau ditolak tidak dapat disimpan sebagai draft." });
   }
   if (appItem.stage !== "upload_dokumen") {
@@ -5959,7 +5874,7 @@ app.patch("/api/applications/:id/draft", requireAuth, requireRoles("marketing", 
     addAuditLog(req.user, "save_application_draft", appItem.app_no, `Menyimpan progres draft pengajuan ${appItem.app_no}`, req.ip);
   });
 
-  res.json(serializeApplicationForUser(appItem, null, store));
+  res.json(serializeApplicationForUser(appItem, null, store, req.user));
 });
 
 app.get("/api/applications/:id", requireAuth, (req, res) => {
@@ -5978,7 +5893,7 @@ app.get("/api/applications/:id", requireAuth, (req, res) => {
     serializeApplicationForUser(
       appItem,
       sc ? { id: sc.id, claim_no: sc.claim_no, status: sc.status, amount: sc.amount, amount_fixed: sc.amount_fixed, paid_at: sc.paid_at } : null,
-      store
+      store, req.user
     )
   );
 });
@@ -6047,7 +5962,8 @@ app.post("/api/applications/:id/documents/:key", requireAuth, upload.single("fil
   if (!canAccessApplication(req.user, appItem)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses untuk mengunggah dokumen pada pengajuan ini." });
   }
-  if (appItem.rejected) {
+  if (isCancelledApp(appItem)) return res.status(409).json({ detail: "Pengajuan sudah dibatalkan." });
+  if (isRejectedApp(appItem)) {
     return res.status(400).json({ detail: "Pengajuan yang telah ditolak tidak dapat diubah dokumennya." });
   }
   const doc = appItem.checklist.find((d) => d.key === req.params.key);
@@ -6184,7 +6100,7 @@ app.post("/api/applications/:id/documents/:key/review", requireAuth, requireRole
     return res.status(400).json({ detail: "Catatan alasan penolakan/revisi dokumen wajib diisi." });
   }
 
-  if (appItem.rejected || appItem.stage === "booking_live") return res.status(409).json({ detail: "Pengajuan yang final tidak dapat diubah verifikasi dokumennya." });
+  if (isCancelledApp(appItem) || isRejectedApp(appItem) || appItem.stage === "booking_live") return res.status(409).json({ detail: "Pengajuan yang final tidak dapat diubah verifikasi dokumennya." });
   const fileId = documentFileId(appItem, doc);
   const stored = fileId && getUploadedFile(fileId);
   if (normalizedStatus === "diterima" && !stored) return res.status(400).json({ detail: "Berkas asli tidak ditemukan. Unggah ulang sebelum menyetujui." });
@@ -6219,7 +6135,158 @@ app.post("/api/applications/:id/documents/:key/review", requireAuth, requireRole
   res.json(doc);
 });
 
+const CORRECTION_ROLES = ["super_admin", "admin_ops"];
+const CORRECTION_ACTIONS = ["correct_booking_rejected", "cancel_application", "restore_application"];
+const isCorrectionAdmin = (user) => CORRECTION_ROLES.includes(user?.role);
+const linkedToApplication = (item, a) => item.application_id === a.id || (a.app_no && item.app_no === a.app_no);
+
+function blockedClaimMutation(store, claim, res) {
+  if (!store.applications.some((a) => isCancelledApp(a) && linkedToApplication(claim, a))) return false;
+  res.status(409).json({ detail: "Klaim pengajuan yang dibatalkan tidak dapat diubah." });
+  return true;
+}
+
+function correctionLock(claims) {
+  if (claims.some((c) => c.status === "PAID" || c.paid_at || c.payment_proof || c.payment_file_id ||
+      c.history?.some((h) => h.action === "PAID") ||
+      (c.id && db.prepare("SELECT 1 FROM uploaded_files WHERE id = ?").get(`${c.id}-payment`)))) {
+    return ["HAS_PAID_CLAIM", "Ada pembayaran atau bukti transfer. Pengajuan tidak dapat dikoreksi, dibatalkan, atau dihapus."];
+  }
+  if (claims.some((c) => c.status !== "REJECTED")) {
+    return ["HAS_ACTIVE_CLAIM", "Selesaikan klaim aktif sebelum mengubah pengajuan."];
+  }
+  return null;
+}
+
+function purgeLock(store, a, claims) {
+  if (!isCancelledApp(a) || a.is_dummy !== true) return ["NOT_CANCELLED_DUMMY", "Hanya data uji yang sudah dibatalkan dapat dihapus."];
+  if (claims.length || a.claim_id || a.claim) return ["HAS_CLAIM", "Riwayat klaim harus dipertahankan."];
+  if (a.sim_id || store.simulations.some((s) => linkedToApplication(s, a))) {
+    return ["HAS_SIMULATION", "Pengajuan terhubung dengan simulasi."];
+  }
+  const safeActions = ["created", "saved_draft", "cancel_application", "restore_application"];
+  if (a.stage !== "upload_dokumen" || a.stage_index !== 0 || isRejectedApp(a) || a.reject_reason ||
+      a.booking || a.prior_booking || a.credit_no || a.ref_no ||
+      (a.pending && !["draft", "upload_dokumen"].includes(a.pending.type)) ||
+      Object.keys(a.stage_data || {}).some((key) => key !== "upload_dokumen") ||
+      !Array.isArray(a.history) || a.history.some((h) => !safeActions.includes(h.action))) {
+    return ["HAS_TRANSACTION", "Tahap atau riwayat pengajuan ini harus dipertahankan."];
+  }
+  // Legacy BLOB juga dapat ada tanpa file_id di checklist. Periksa ID saja, tanpa memuat isi.
+  const prefix = `appdoc-${a.id}-`;
+  if (!Array.isArray(a.checklist) || a.checklist.some((d) => !d?.key || d.filename || d.file_id || d.uploaded_at ||
+      d.status || d.versions || d.reviewed_at || d.sha256 || d.version_history?.length) ||
+      a.file_id || a.documents?.length || a.version_history?.length ||
+      db.prepare("SELECT 1 FROM uploaded_files WHERE id >= ? AND id < ? LIMIT 1").get(prefix, `appdoc-${a.id}.`)) {
+    return ["HAS_DOCUMENTS", "Dokumen dan riwayat versinya harus dipertahankan."];
+  }
+  if (store.applications.some((other) => other.id !== a.id && other.app_no === a.app_no) ||
+      store.leads.some((l) => linkedToApplication(l, a)) || store.lead_requests.some((r) => linkedToApplication(r, a))) {
+    return ["HAS_REFERENCE", "Nomor tidak unik atau pengajuan masih dirujuk data lain."];
+  }
+  return null;
+}
+
+function correctionCapabilities(store, a) {
+  const claims = store.claims.filter((c) => linkedToApplication(c, a));
+  const cancelled = isCancelledApp(a);
+  const conflict = cancelled && a.lead_id && isBookingLiveApp({ ...a, cancelled_at: null }) &&
+    store.applications.some((other) => other.lead_id === a.lead_id && isBookingLiveApp(other));
+  const lock = correctionLock(claims) || (conflict ? ["BOOKING_CONFLICT", "Lead ini sudah memiliki booking lain."] : null);
+  const purge = lock || purgeLock(store, a, claims);
+  return {
+    correction_state: crypto.createHash("sha256").update(JSON.stringify(a)).digest("hex"),
+    can_correct_booking: !lock && isBookingLiveApp(a),
+    can_cancel: !lock && !cancelled,
+    can_restore: !lock && cancelled,
+    can_delete: !purge,
+    action_protection_code: lock?.[0] ?? null,
+    action_protection_reason: lock?.[1] ?? null,
+    delete_protection_code: purge?.[0] ?? null,
+    delete_protection_reason: purge?.[1] ?? null
+  };
+}
+
+function rejectApplication(a, user, reason, now) {
+  a.stage_data ??= {};
+  if (a.booking || a.stage_data.booking_live) {
+    a.prior_booking = { booking: a.booking, stage_data: a.stage_data.booking_live };
+    delete a.stage_data.booking_live;
+  }
+  a.booking = null;
+  a.is_draft = false;
+  a.rejected = true;
+  a.reject_reason = reason;
+  a.stage = "ditolak";
+  a.stage_index = APP_STAGES.findIndex((s) => s.key === a.stage);
+  a.pending = null;
+  a.stage_data.ditolak = { by_name: user.name, date: isoTimestampToWibDate(now), at: now };
+  a.updated_at = now;
+}
+
+function handleCorrection(req, res, store, a, action) {
+  const body = req.body || {};
+  const deleting = action === "delete_application";
+  const reason = validateLeadDeleteReason(deleting ? body.reason : body.note);
+  if (!reason.ok) return res.status(400).json({ detail: "Isi alasan dengan 5–240 karakter." });
+  if (!a.app_no || body.confirm_app_no !== a.app_no) return res.status(400).json({ detail: "Nomor pengajuan tidak cocok." });
+  if (body.dummy !== undefined && typeof body.dummy !== "boolean") return res.status(400).json({ detail: "Penanda data uji tidak valid." });
+  const deny = (protection_code, detail) => res.status(409).json({ error_code: "APPLICATION_PROTECTED", protection_code, detail });
+  // Tidak ada await antara pengecekan dan transaksi pada proses tunggal.
+  const caps = correctionCapabilities(store, a);
+  if (caps.action_protection_code) return deny(caps.action_protection_code, caps.action_protection_reason);
+  if (deleting && !caps.can_delete) return deny(caps.delete_protection_code, caps.delete_protection_reason);
+  if (body.expected_state !== caps.correction_state ||
+      (action === "cancel_application" && !caps.can_cancel) ||
+      (action === "correct_booking_rejected" && !caps.can_correct_booking) ||
+      (action === "restore_application" && !caps.can_restore)) {
+    return deny("STALE_STATE", "Pengajuan sudah berubah. Muat ulang sebelum melanjutkan.");
+  }
+  const now = new Date().toISOString();
+  const before = effectiveStage(a);
+  withTransaction(() => {
+    if (deleting) {
+      (store.meta.purged_application_numbers ??= []).push(a.app_no);
+      store.applications.splice(store.applications.indexOf(a), 1);
+    } else {
+      if (action === "correct_booking_rejected") {
+        rejectApplication(a, req.user, reason.value, now);
+      } else if (action === "cancel_application") {
+        a.cancelled_at = now;
+        a.cancelled_by = req.user.id;
+        a.cancellation_reason = reason.value;
+        a.is_dummy = body.dummy === true;
+      } else {
+        delete a.cancelled_at;
+        delete a.cancelled_by;
+        delete a.cancellation_reason;
+        delete a.is_dummy;
+      }
+      a.updated_at = now;
+      (a.history ??= []).push({
+        id: `h-${crypto.randomUUID()}`, action, before, after: effectiveStage(a), note: reason.value,
+        user_id: req.user.id, user_name: req.user.name, role: req.user.role, at: now, dummy: a.is_dummy === true
+      });
+      syncApplicationLead(store, a.lead_id, now);
+    }
+    const after = deleting ? "deleted" : effectiveStage(a);
+    addAuditLog(req.user, action, a.app_no,
+      `${a.id}: ${before} → ${after}${a.is_dummy ? " (data uji)" : ""}. Alasan: ${reason.value}`, req.ip);
+  });
+  if (deleting) return res.json({ ok: true, deleted_id: a.id, app_no: a.app_no });
+  return res.json(serializeApplicationForUser(a, null, store, req.user));
+}
+
+app.delete("/api/applications/:id", requireAuth, requireRoles(...CORRECTION_ROLES), (req, res) => {
+  const store = getStore();
+  const a = store.applications.find((item) => item.id === req.params.id);
+  if (!a) return res.status(404).json({ detail: "Pengajuan tidak ditemukan." });
+  if (!canAccessApplication(req.user, a, store)) return res.status(403).json({ detail: "Akses pengajuan ditolak." });
+  return handleCorrection(req, res, store, a, "delete_application");
+});
+
 const APP_ACTION_ROLE_MAP = {
+  ...Object.fromEntries(CORRECTION_ACTIONS.map((action) => [action, CORRECTION_ROLES])),
   submit: ["marketing", "sales_manager", "super_admin", "admin_ops", "admin_branch"],
   request_revision: ["super_admin", "admin_ops", "admin_branch"],
   forward: ["super_admin", "admin_ops", "admin_branch"],
@@ -6241,14 +6308,16 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
   const { action, note, process_date, ref_no, booking_date, credit_no } = req.body || {};
   const textErr = validateTextLengthLimit({ note }, ["note"]);
   if (textErr) return res.status(400).json({ detail: textErr });
-  const allowedRoles = APP_ACTION_ROLE_MAP[action];
+  const allowedRoles = typeof action === "string" && Object.hasOwn(APP_ACTION_ROLE_MAP, action) && APP_ACTION_ROLE_MAP[action];
   if (!allowedRoles) {
     return res.status(400).json({ detail: "Aksi pengajuan tidak dikenali." });
   }
   if (!allowedRoles.includes(req.user.role)) {
     return res.status(403).json({ detail: "Peran Anda tidak berwenang mengeksekusi aksi tahapan ini." });
   }
-  if (appItem.rejected) {
+  if (CORRECTION_ACTIONS.includes(action)) return handleCorrection(req, res, store, appItem, action);
+  if (isCancelledApp(appItem)) return res.status(409).json({ detail: "Pengajuan sudah dibatalkan." });
+  if (isRejectedApp(appItem)) {
     return res.status(400).json({ detail: "Pengajuan yang sudah ditolak tidak dapat diproses lebih lanjut." });
   }
   if (
@@ -6289,7 +6358,7 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
     }
   }
   if (action === "forward" || action === "advance") {
-    if (appItem.is_draft === true || appItem.pending?.type === "draft") {
+    if (isDraftApp(appItem)) {
       return res.status(400).json({
         detail: "Pengajuan masih berstatus Draft Sementara dan belum diajukan pemeriksaan oleh Marketing/SM."
       });
@@ -6312,8 +6381,11 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
   if (action === "resolve_validate" && !String(note || "").trim()) {
     return res.status(400).json({ detail: "Catatan perbaikan Validate wajib diisi" });
   }
-  if (action === "reject_bank" && !String(note || "").trim()) {
-    return res.status(400).json({ detail: "Alasan penolakan bank wajib diisi" });
+  if (action === "reject_bank") {
+    if (!String(note || "").trim()) return res.status(400).json({ detail: "Alasan penolakan bank wajib diisi" });
+    // Klaim lama bisa terkait pengajuan dengan tahap yang sudah tidak konsisten.
+    const lock = correctionLock(store.claims.filter((c) => linkedToApplication(c, appItem)));
+    if (lock) return res.status(409).json({ error_code: "APPLICATION_PROTECTED", protection_code: lock[0], detail: lock[1] });
   }
   if (action === "advance") {
     {
@@ -6336,19 +6408,15 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
     if (action === "submit") {
       appItem.is_draft = false;
       appItem.pending = { party: "admin_ops", type: "pemeriksaan", note: note || "Menunggu pemeriksaan kelengkapan dokumen oleh Admin Operasional" };
-      const lead = appItem.lead_id ? store.leads.find((l) => l.id === appItem.lead_id) : null;
-      if (lead && !["berhasil", "gagal"].includes(lead.status)) {
-        lead.status = "proses";
-        lead.updated_at = now;
-      }
+      syncApplicationLead(store, appItem.lead_id, now);
     } else if (action === "request_revision") {
       const revisionParty = isDirectSmApplication(store, appItem) ? "sales_manager" : "marketing";
       appItem.pending = { party: revisionParty, type: "revisi", note };
     } else if (action === "forward") {
       appItem.stage_index = 2; // verifikasi_bank
       appItem.stage = APP_STAGES[2].key;
-      appItem.stage_data.pengajuan_bank = { by_name: req.user.name, date: process_date || now.slice(0, 10), ref_no };
-      appItem.stage_data.verifikasi_bank = { by_name: req.user.name, date: process_date || now.slice(0, 10) };
+      appItem.stage_data.pengajuan_bank = { by_name: req.user.name, date: process_date || isoTimestampToWibDate(now), ref_no };
+      appItem.stage_data.verifikasi_bank = { by_name: req.user.name, date: process_date || isoTimestampToWibDate(now) };
       appItem.pending = null;
     } else if (action === "validate") {
       appItem.pending = { party: "admin_ops", type: "validate", note };
@@ -6361,26 +6429,15 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
       const nextStage = APP_STAGES[nextIdx];
       if (nextStage.key === "booking_live") {
         appItem.booking = { date: booking_date, credit_no, confirmed_by: req.user.name };
-        const lead = store.leads.find((l) => l.id === appItem.lead_id);
-        if (lead) {
-          lead.status = "berhasil";
-          lead.updated_at = now;
-        }
       }
       appItem.stage_index = nextIdx;
       appItem.stage = nextStage.key;
-      appItem.stage_data[nextStage.key] = { by_name: req.user.name, date: process_date || now.slice(0, 10), ref_no };
+      appItem.stage_data[nextStage.key] = { by_name: req.user.name, date: process_date || todayWibIso(), ref_no };
       appItem.pending = null;
+      syncApplicationLead(store, appItem.lead_id, now);
     } else if (action === "reject_bank") {
-      appItem.rejected = true;
-      appItem.reject_reason = note;
-      appItem.stage = "ditolak";
-      appItem.pending = null;
-      const lead = store.leads.find((l) => l.id === appItem.lead_id);
-      if (lead) {
-        lead.status = "gagal";
-        lead.updated_at = now;
-      }
+      rejectApplication(appItem, req.user, note, now);
+      syncApplicationLead(store, appItem.lead_id, now);
     }
 
     appItem.history.push({
@@ -6393,7 +6450,7 @@ app.post("/api/applications/:id/action", requireAuth, (req, res) => {
     });
     addAuditLog(req.user, `app_${action}`, appItem.app_no, `${action} pada pengajuan ${appItem.app_no}`, req.ip);
   });
-  res.json(serializeApplicationForUser(appItem, appItem.claim || null, store));
+  res.json(serializeApplicationForUser(appItem, appItem.claim || null, store, req.user));
 });
 
 // ============================================================================
@@ -6407,8 +6464,7 @@ app.get("/api/claims/eligible", requireAuth, (req, res) => {
   const eligible = store.applications
     .filter(
       (a) =>
-        a.stage === "booking_live" &&
-        !a.rejected &&
+        isBookingLiveApp(a) &&
         !activeClaimAppIds.has(a.id) &&
         canAccessApplication(req.user, a, store) &&
         (req.user.role !== "sales_manager" || (isDirectSmApplication(store, a) && a.sales_manager_id === req.user.id))
@@ -6455,7 +6511,7 @@ app.post("/api/claims", requireAuth, upload.single("file"), (req, res) => {
   } else if (!["marketing", "admin_ops", "super_admin"].includes(req.user.role)) {
     return res.status(403).json({ detail: "Peran Anda tidak berwenang membuat pengajuan klaim insentif." });
   }
-  if (appItem.stage !== "booking_live" || appItem.rejected) {
+  if (!isBookingLiveApp(appItem)) {
     return res.status(400).json({
       detail: "Klaim insentif hanya dapat diajukan untuk pengajuan yang telah mencapai tahap Booking/Live."
     });
@@ -6556,6 +6612,7 @@ app.post("/api/claims/:id/action", requireAuth, (req, res) => {
   if (!canAccessClaim(req.user, claim)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses pada klaim ini." });
   }
+  if (blockedClaimMutation(store, claim, res)) return;
   const { action, note, amount } = req.body || {};
   const textErr = validateTextLengthLimit({ note }, ["note"]);
   if (textErr) return res.status(400).json({ detail: textErr });
@@ -6681,6 +6738,7 @@ app.post("/api/claims/:id/pay", requireAuth, requireRoles("super_admin", "admin_
   if (!canAccessClaim(req.user, claim)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses pada klaim ini." });
   }
+  if (blockedClaimMutation(store, claim, res)) return;
   if (claim.status === "PAID") {
     return res.status(409).json({ detail: "Klaim ini sudah pernah dibayarkan (PAID)." });
   }
@@ -6739,6 +6797,7 @@ app.post("/api/claims/:id/proof", requireAuth, upload.single("file"), (req, res)
   if (!canAccessClaim(req.user, claim)) {
     return res.status(403).json({ detail: "Anda tidak memiliki akses pada klaim ini." });
   }
+  if (blockedClaimMutation(store, claim, res)) return;
   const canSmUpdateOwnProof =
     req.user.role === "sales_manager" &&
     isDirectSmClaim(store, claim) &&

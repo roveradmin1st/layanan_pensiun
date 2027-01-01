@@ -7,6 +7,7 @@
 // ============================================================================
 
 import crypto from "node:crypto";
+import { isBookingLiveApp, isCancelledApp, isDraftApp, isRejectedApp } from "../utils/application-predicates.js";
 import {
   normalizeBranch,
   formatCanonicalCity,
@@ -237,13 +238,13 @@ export function buildWorkforceProductivity(
   }
 
   for (const a of apps) {
-    if (a.rejected || a.is_draft === true) continue;
+    if (isCancelledApp(a) || isRejectedApp(a) || isDraftApp(a)) continue;
     const isDirectSm = isDirectSmApplicationFn(store, a);
     if (isDirectSm) {
       if (a.sales_manager_id && smStats.has(a.sales_manager_id)) {
         const sm = smStats.get(a.sales_manager_id);
         sm.direct_apps_count += 1;
-        if (a.stage === "booking_live") {
+        if (isBookingLiveApp(a)) {
           sm.team_booking_count += 1;
           sm.team_booking_volume += Number(a.plafond) || 0;
         }
@@ -252,7 +253,7 @@ export function buildWorkforceProductivity(
     }
     if (a.marketing_id && mktStats.has(a.marketing_id)) {
       const st = mktStats.get(a.marketing_id);
-      if (a.stage === "booking_live") {
+      if (isBookingLiveApp(a)) {
         st.booking_count += 1;
         st.booking_volume += Number(a.plafond) || 0;
       } else {

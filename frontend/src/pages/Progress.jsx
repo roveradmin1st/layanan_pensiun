@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Search, Loader2, Check, FileUp, FileText, AlertTriangle, AlertCircle, Archive, Plus, Save, FileClock } from "lucide-react";
 import { api, errMsg, openFile, downloadFile } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { fmtDate, fmtDateTime, isAdmin, rp } from "../lib/format";
+import { fmtDate, fmtDateTime, rp } from "../lib/format";
 import { PageHeader, Pager, Empty, DesktopTable, MobileList, ListCard, FilterBar, CtaButton } from "../components/common";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -14,9 +14,17 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/s
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import CurrencyInput from "../components/calc/CurrencyInput";
+import ApplicationCorrectionDialog from "../components/progress/ApplicationCorrectionDialog";
 
 const STAGE_OPTS = [["", "Semua tahap"], ["draft", "Draft Pengajuan"], ["upload_dokumen", "Upload Dokumen"], ["pengajuan_bank", "Pengajuan ke Bank"], ["verifikasi_bank", "Verifikasi Bank"],
   ["approval_bank", "Approval Bank"], ["penjadwalan_akad", "Penjadwalan Akad"], ["akad_nasabah", "Akad Nasabah"], ["booking_live", "Booking/Live"], ["ditolak", "Ditolak Bank"]];
+const isCentral = (user) => ["super_admin", "admin_ops"].includes(user?.role);
+const stageFilter = (user, stage) => stage === "cancelled" && !isCentral(user) ? "" : stage || "";
+const CORRECTION_LABELS = {
+  correct_booking_rejected: "Booking dikoreksi menjadi Ditolak Bank",
+  cancel_application: "Pengajuan dibatalkan",
+  restore_application: "Pengajuan dipulihkan",
+};
 const PARTY = {
   marketing: "Marketing",
   admin_ops: "Admin Operasional",
@@ -33,10 +41,45 @@ function isDirectSmApp(app) {
   return Boolean(app.sales_manager_id && (!app.marketing_id || app.marketing_id === app.sales_manager_id));
 }
 
+// Data lama dapat menyimpan indeks dan rincian booking setelah status berubah.
+function progressStatus(app) {
+  const cancelled = Boolean(app.is_cancelled || app.cancelled_at || app.stage === "cancelled");
+  const rejected = !cancelled && Boolean(app.is_rejected || app.rejected || app.stage === "ditolak");
+  const stopped = cancelled || rejected;
+  const draft = !stopped && (app.is_draft ?? (app.pending?.type === "draft"));
+  const booking = !stopped && !draft && (app.is_booking_live ?? (app.stage === "booking_live"));
+  const note = cancelled ? app.cancellation_reason : rejected ? app.reject_reason : app.pending?.note;
+  return { cancelled, rejected, stopped, draft, booking, note };
+}
+
+function StageProgress({ app, mobile = false }) {
+  const { cancelled, rejected, booking, draft } = progressStatus(app);
+  if (cancelled) return <span className="text-xs font-bold text-slate-700">Dibatalkan</span>;
+  if (rejected) return <span className="text-xs font-bold text-red-700">Ditolak Bank</span>;
+  if (draft) return <span className="text-xs font-bold text-amber-800">Draft Pengajuan</span>;
+  const step = booking ? 7 : Math.min(6, app.stage_index + 1);
+  const label = app.stages[step - 1]?.label || app.stage;
+  return (
+    <>
+      {mobile ? (
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-slate-600">Tahap {step} dari 7</span>
+          <span className="font-semibold text-[#351080]">{label}</span>
+        </div>
+      ) : <span className="text-xs font-semibold text-slate-800">{step}/7 • {label}</span>}
+      <div className={`mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 ${mobile ? "w-full" : "w-24"}`}>
+        <div className={`h-full rounded-full ${booking ? "bg-[#046C4E]" : "bg-[#5720B8]"}`} style={{ width: `${(step / 7) * 100}%` }} />
+      </div>
+    </>
+  );
+}
+
 export const PendingBadge = ({ app }) => {
-  if (app.rejected) return <span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">DITOLAK BANK</span>;
+  const { cancelled, rejected, draft, booking } = progressStatus(app);
+  if (cancelled) return <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800" data-testid="badge-app-cancelled">DIBATALKAN{app.is_dummy && " • DATA UJI"}</span>;
+  if (rejected) return <span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">DITOLAK BANK</span>;
   const p = app.pending;
-  if (app.is_draft || p?.type === "draft") {
+  if (draft) {
     return (
       <span
         className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900"
@@ -47,7 +90,7 @@ export const PendingBadge = ({ app }) => {
       </span>
     );
   }
-  if (!p && app.stage === "booking_live") {
+  if (!p && booking) {
     if (app.claim?.status === "PAID") {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-md bg-[#046C4E] px-2.5 py-0.5 text-xs font-bold text-white shadow-sm" data-testid="badge-booking-paid">
@@ -71,10 +114,17 @@ export const PendingBadge = ({ app }) => {
 };
 
 export const StageTracker = ({ app }) => {
-  const normalStages = (app.stages || []).filter((s) => s.key !== "ditolak");
+  const { cancelled, rejected, stopped, booking, note } = progressStatus(app);
+  const normalStages = (app.stages || []).filter((s) => !["ditolak", "cancelled"].includes(s.key));
   return (
     <div className="space-y-3" data-testid="stage-tracker">
-      {app.rejected && (
+      {cancelled && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
+          <p className="font-bold">Pengajuan dibatalkan{app.is_dummy && " (data uji)"}</p>
+          {note && <p className="mt-1 break-words">{note}</p>}
+        </div>
+      )}
+      {rejected && (
         <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
           <div>
@@ -85,8 +135,9 @@ export const StageTracker = ({ app }) => {
       )}
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {normalStages.map((s, i) => {
-          const done = i < app.stage_index || (i === app.stage_index && s.key === "booking_live");
-          const cur = i === app.stage_index && !done;
+          const bookingStep = s.key === "booking_live";
+          const done = !stopped && (booking || (!bookingStep && i < app.stage_index));
+          const cur = !cancelled && !bookingStep && i === app.stage_index && !done;
           return (
             <li
               key={s.key}
@@ -94,7 +145,7 @@ export const StageTracker = ({ app }) => {
                 done
                   ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
                   : cur
-                  ? app.rejected
+                  ? rejected
                     ? "border-red-300 bg-red-50 text-red-700"
                     : "border-[#5720B8] bg-[#5720B8]/10 text-[#351080] shadow-sm"
                   : "border-slate-200 bg-slate-50/60 text-slate-600"
@@ -106,7 +157,9 @@ export const StageTracker = ({ app }) => {
                 <span className="truncate">{i + 1}. {s.label}</span>
               </div>
               <div className="mt-2 border-t border-slate-100/80 pt-1.5 text-[10px] leading-tight">
-                {app.stage_data?.[s.key] ? (
+                {bookingStep && !booking ? (
+                  <p className="text-slate-600">{stopped ? "Tidak aktif" : "Belum diproses"}</p>
+                ) : app.stage_data?.[s.key] ? (
                   <>
                     <p className="truncate font-medium text-slate-700" title={app.stage_data[s.key].by_name}>
                       {app.stage_data[s.key].by_name}
@@ -132,12 +185,14 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
   const [target, setTarget] = useState(null);
   const [viewed, setViewed] = useState({});
   const [downloadingZip, setDownloadingZip] = useState(false);
+  const { stopped, booking } = progressStatus(app);
+  const canReview = admin && !stopped && !booking;
 
   const viewDocument = async (doc) => {
     try {
       const proof = await openFile(`/applications/${app.id}/documents/${doc.key}`, {
         title: `${doc.label} (${doc.group})`,
-        reviewActions: admin && doc.filename && !app.rejected && app.stage !== "booking_live" ? {
+        reviewActions: canReview && doc.filename ? {
           onAccept: () => review(doc.key, "diterima"),
           onReject: () => review(doc.key, "ditolak")
         } : null
@@ -152,14 +207,15 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
   };
 
   const upload = async (file) => {
-    if (!file) return;
+    if (!canUpload || !file) return;
     if (!/\.(pdf|jpg|jpeg|png)$/i.test(file.name)) { toast.error("Format dokumen harus PDF, JPG, atau PNG"); return; }
     const fd = new FormData();
     fd.append("file", file);
-    try { await api.post(`/applications/${app.id}/documents/${target}`, fd); toast.success("Dokumen diunggah"); onChanged(); } catch (e) { toast.error(errMsg(e)); } finally { ref.current.value = ""; }
+    try { await api.post(`/applications/${app.id}/documents/${target}`, fd); toast.success("Dokumen diunggah"); onChanged(); } catch (e) { toast.error(errMsg(e)); } finally { if (ref.current) ref.current.value = ""; }
   };
 
   const review = async (key, status) => {
+    if (!canReview) return;
     const note = status === "ditolak" ? window.prompt("Catatan revisi dokumen (wajib):") : "";
     if (status === "ditolak" && !note) return;
     const doc = app.checklist.find((d) => d.key === key);
@@ -190,7 +246,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
 
   return (
     <div data-testid="doc-checklist">
-      <input ref={ref} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => upload(e.target.files[0])} data-testid="app-doc-file-input" />
+      {canUpload && <input ref={ref} type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => upload(e.target.files[0])} data-testid="app-doc-file-input" />}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-500" data-testid="doc-progress">
           Kelengkapan Berkas: <b className="font-semibold text-slate-800">{uploadedDocs}/{totalDocs}</b> Diunggah • <b className="font-semibold text-[#046C4E]">{acceptedDocs}/{totalDocs}</b> Diterima
@@ -258,7 +314,7 @@ function DocChecklist({ app, admin, canUpload, onChanged }) {
                   <FileUp className="h-3.5 w-3.5" />
                 </Button>
               )}
-              {admin && d.filename && !app.rejected && app.stage !== "booking_live" && (
+              {canReview && d.filename && (
                 <>
                   {d.status !== "diterima" && (
                     <Button size="sm" variant="ghost" className="h-8 text-[#046C4E] hover:bg-emerald-50 px-2 font-medium" onClick={() => review(d.key, "diterima")} title="Buka berkas terbaru untuk diperiksa, lalu pilih Terima" data-testid={`accept-${d.key}`}>
@@ -344,18 +400,18 @@ function ActionPanel({ app, user, onChanged }) {
   };
   const acts = [];
   const pre = app.stage === "upload_dokumen";
-  const isDraftApp = Boolean(app.is_draft || p.type === "draft");
-  if (app.rejected) return <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Ditolak bank: {app.reject_reason}</p>;
-  if ((pre || p.type === "revisi" || isDraftApp) && ["marketing", "sales_manager"].includes(p.party) && (isMarketingOrSm || isOpsOrAdmin)) {
+  const { stopped, booking, draft: isDraftApp } = progressStatus(app);
+  if (stopped) return null;
+  if (!booking && (pre || p.type === "revisi" || isDraftApp) && ["marketing", "sales_manager"].includes(p.party) && (isMarketingOrSm || isOpsOrAdmin)) {
     acts.push(["submit", "Ajukan untuk Pemeriksaan", "bg-[#351080]"]);
   }
-  if (isOpsOrAdmin && pre && !isDraftApp && !["validate", "pemeriksaan_validate"].includes(p.type)) {
+  if (isOpsOrAdmin && !booking && pre && !isDraftApp && !["validate", "pemeriksaan_validate"].includes(p.type)) {
     acts.push(["request_revision", directSm ? "Kembalikan ke Sales Manager (Revisi)" : "Kembalikan ke Marketing (Revisi)", "bg-[#F28A19]"]);
   }
-  if (isOpsOrAdmin && pre && !isDraftApp && p.party === "admin_ops" && p.type === "pemeriksaan") {
+  if (isOpsOrAdmin && !booking && pre && !isDraftApp && p.party === "admin_ops" && p.type === "pemeriksaan") {
     acts.push(["forward", `Teruskan ke ${app.bank_name}`, "bg-[#046C4E]", `Teruskan pengajuan ke ${app.bank_name}?`]);
   }
-  if (role === "super_admin" && !["validate", "pemeriksaan_validate"].includes(p.type) && app.stage !== "booking_live") {
+  if (role === "super_admin" && !["validate", "pemeriksaan_validate"].includes(p.type) && !booking) {
     acts.push(["validate", "Validate (kembalikan ke Admin Ops)", "bg-red-600"]);
   }
   if (role === "admin_ops" && p.type === "validate") {
@@ -365,11 +421,11 @@ function ActionPanel({ app, user, onChanged }) {
     acts.push(["accept_validate", "Terima Perbaikan Validate", "bg-[#046C4E]"]);
   }
   const nextIdx = app.stage_index + 1;
-  if (isOpsOrAdmin && app.stage_index >= 2 && nextIdx < app.stages.length && !app.pending) {
+  if (isOpsOrAdmin && !booking && !isDraftApp && app.stage_index >= 2 && nextIdx < app.stages.length && app.stages[nextIdx].key !== "ditolak" && !app.pending) {
     acts.push(["advance", `Lanjut ke ${app.stages[nextIdx].label}`, "bg-[#5720B8]", `Konfirmasi tahap ${app.stages[nextIdx].label} telah benar-benar terjadi?`]);
     acts.push(["reject_bank", "Ditolak Bank", "bg-red-600", "Tandai pengajuan ditolak bank?"]);
   }
-  if (!acts.length) return <p className="text-sm text-slate-500" data-testid="no-actions">{app.stage === "booking_live" ? "Pengajuan telah BOOKING/LIVE." : `Menunggu tindakan ${PARTY[p.party] || "bank"}.`}</p>;
+  if (!acts.length) return <p className="text-sm text-slate-500" data-testid="no-actions">{booking ? "Pengajuan telah BOOKING/LIVE." : `Menunggu tindakan ${PARTY[p.party] || "bank"}.`}</p>;
   const showStage = acts.some((a) => a[0] === "advance" || a[0] === "forward");
   return (
     <div className="space-y-3" data-testid="action-panel">
@@ -875,23 +931,36 @@ function NewAppDraftDialog({ open, onOpenChange, user, banks, prefillLeadId, onC
 function AppDetail({ appId, banks, onClose, onChanged }) {
   const { user } = useAuth();
   const [app, setApp] = useState(null);
-  const load = useCallback(() => appId && api.get(`/applications/${appId}`).then((r) => setApp(r.data)).catch((e) => { toast.error(errMsg(e)); onClose(); }), [appId, onClose]);
-  useEffect(() => { setApp(null); load(); }, [load]);
+  const latestRequest = useRef(0);
+  const load = useCallback(async () => {
+    if (!appId) return;
+    const request = ++latestRequest.current;
+    try {
+      const { data } = await api.get(`/applications/${appId}`);
+      if (request === latestRequest.current) setApp(data);
+    } catch (e) {
+      if (request === latestRequest.current) { toast.error(errMsg(e)); onClose(); }
+    }
+  }, [appId, onClose]);
+  useEffect(() => {
+    setApp(null);
+    load();
+    return () => { latestRequest.current++; };
+  }, [load]);
   const changed = () => { load(); onChanged(); };
+  const { stopped, booking, cancelled } = app ? progressStatus(app) : {};
+  const editable = Boolean(app) && !stopped && !booking;
   const canReview = ["super_admin", "admin_ops", "admin_branch"].includes(user?.role);
   const isFieldUploader = ["marketing", "sales_manager"].includes(user?.role);
   const directSm = isDirectSmApp(app);
   const canUpload =
-    Boolean(app) &&
-    !app.rejected &&
-    app.stage !== "booking_live" &&
+    editable &&
     (
       (canReview && app.stage === "upload_dokumen") ||
       (isFieldUploader && (app.stage === "upload_dokumen" || ["marketing", "sales_manager"].includes(app.pending?.party) || ["revisi", "draft"].includes(app.pending?.type)))
     );
   const canEditDraft =
-    Boolean(app) &&
-    !app.rejected &&
+    editable &&
     app.stage === "upload_dokumen" &&
     !(isFieldUploader && app.pending?.party === "admin_ops" && app.pending?.type === "pemeriksaan");
   return (
@@ -945,7 +1014,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
                   </span>
                 ) : user?.role === "sales_manager" ? (
                   <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-[#046C4E]" data-testid="badge-sm-team-backup">
-                    Milik Tim Marketing: {app.marketing_name} (SM Dapat Bantu Upload)
+                    Milik Tim Marketing: {app.marketing_name}{canUpload && " (SM Dapat Bantu Upload)"}
                   </span>
                 ) : null}
                 <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
@@ -959,7 +1028,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
               </div>
             </SheetHeader>
 
-            {app.pending?.note && (
+            {!stopped && app.pending?.note && (
               <div className="flex gap-2.5 rounded-xl border border-[#F28A19]/30 bg-[#F28A19]/8 p-3.5 text-sm text-[#9A5200]" data-testid="pending-note">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                 <div>
@@ -974,7 +1043,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
               <StageTracker app={app} />
             </div>
 
-            {app.booking && (
+            {booking && app.booking && (
               <div className="space-y-2" data-testid="booking-info">
                 <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs text-emerald-900">
                   <div className="rounded-full bg-emerald-200/70 p-1 text-emerald-800 shrink-0 mt-0.5">
@@ -1021,10 +1090,28 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
               <DocChecklist app={app} admin={canReview} canUpload={canUpload} onChanged={changed} />
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-              <p className="font-display text-sm font-bold text-[#17223B]">Tindakan Tahapan</p>
-              <ActionPanel app={app} user={user} onChanged={changed} />
-            </div>
+            {!stopped && (
+              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                <p className="font-display text-sm font-bold text-[#17223B]">Tindakan Tahapan</p>
+                <ActionPanel app={app} user={user} onChanged={changed} />
+              </div>
+            )}
+
+            {isCentral(user) && (
+              <section className="space-y-2 rounded-xl border border-slate-200 p-4" data-testid="application-corrections">
+                <h3 className="font-display text-sm font-bold text-[#17223B]">Koreksi pengajuan</h3>
+                {app.action_protection_reason && <p className="text-sm text-amber-900">{app.action_protection_reason}</p>}
+                {!app.action_protection_reason && app.delete_protection_reason && (
+                  <p className="text-xs text-slate-700">Penghapusan dibatasi: {app.delete_protection_reason}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {(cancelled ? ["restore_application", "delete_application"] : ["correct_booking_rejected", "cancel_application"]).map((action) => (
+                    <ApplicationCorrectionDialog key={`${app.id}-${app.correction_state}-${action}`} action={action} app={app}
+                      onChanged={() => { setApp(null); changed(); }} onDeleted={() => { onClose(); onChanged(); }} />
+                  ))}
+                </div>
+              </section>
+            )}
 
             <div className="space-y-2">
               <p className="font-display text-sm font-bold text-[#17223B]">Riwayat Aktivitas</p>
@@ -1032,7 +1119,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
                 {[...app.history].reverse().map((h) => (
                   <li key={h.id} className="border-l-2 border-[#5720B8]/40 pl-3 text-sm">
                     <p className="text-[#17223B]">
-                      <b className="capitalize font-semibold">{h.action.replaceAll("_", " ")}</b>
+                      <b className="capitalize font-semibold">{CORRECTION_LABELS[h.action] || h.action.replaceAll("_", " ")}</b>
                       {h.note && ` — ${h.note}`}
                     </p>
                     <p className="text-[11px] text-slate-600 mt-0.5">
@@ -1052,7 +1139,7 @@ function AppDetail({ appId, banks, onClose, onChanged }) {
 export default function Progress() {
   const { user } = useAuth();
   const [sp, setSp] = useSearchParams();
-  const [f, setF] = useState({ q: "", stage: sp.get("stage") || "", branch: "", date_from: "", date_to: "" });
+  const [f, setF] = useState({ q: "", stage: stageFilter(user, sp.get("stage")), branch: "", date_from: "", date_to: "" });
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [banks, setBanks] = useState([]);
@@ -1065,7 +1152,7 @@ export default function Progress() {
   }, []);
 
   useEffect(() => {
-    const urlStage = sp.get("stage") || "";
+    const urlStage = stageFilter(user, sp.get("stage"));
     const urlApp = sp.get("app");
     const urlDraftLead = sp.get("new_draft_lead") || "";
     if (urlApp) setOpenId(urlApp);
@@ -1074,9 +1161,23 @@ export default function Progress() {
       setNewDraftOpen(true);
     }
     setF((prev) => (prev.stage === urlStage ? prev : { ...prev, stage: urlStage }));
-  }, [sp]);
+  }, [sp, user.role]);
 
-  const load = useCallback(() => api.get("/applications", { params: { ...f, page, page_size: 10 } }).then((r) => setData(r.data)), [f, page]);
+  const latestRequest = useRef(0);
+  const load = useCallback(async () => {
+    const request = ++latestRequest.current;
+    try {
+      const { data } = await api.get("/applications", { params: { ...f, page, page_size: 10 } });
+      if (request !== latestRequest.current) return;
+      setData(data);
+      if (page > 1 && !data.items.length) setPage(Math.max(1, Math.ceil(data.total / 10)));
+    } catch (e) {
+      if (request === latestRequest.current) {
+        setData(null);
+        toast.error(errMsg(e, "Daftar pengajuan gagal dimuat. Muat ulang halaman untuk mencoba lagi."));
+      }
+    }
+  }, [f, page]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
   const set = (k, v) => { setF((p) => ({ ...p, [k]: v })); setPage(1); };
   const close = useCallback(() => setOpenId(null), []);
@@ -1135,8 +1236,9 @@ export default function Progress() {
               data-testid="progress-search-input"
             />
           </div>
-          <select className={sel} value={f.stage} onChange={(e) => set("stage", e.target.value)} data-testid="progress-stage-filter">
+          <select className={sel} value={f.stage} onChange={(e) => set("stage", e.target.value)} aria-label="Tahap pengajuan" data-testid="progress-stage-filter">
             {STAGE_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {isCentral(user) && <option value="cancelled">Dibatalkan</option>}
           </select>
           {["super_admin", "admin_ops"].includes(user.role) && (
             <select className={sel} value={f.branch} onChange={(e) => set("branch", e.target.value)} data-testid="progress-branch-filter">
@@ -1184,21 +1286,7 @@ export default function Progress() {
                     <p className="text-[11px] text-slate-500 font-normal">{a.debtor_type}</p>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {a.rejected ? (
-                      <span className="text-xs font-bold text-red-600">Ditolak Bank</span>
-                    ) : (
-                      <>
-                        <span className="text-xs font-semibold text-slate-800">
-                          {Math.min(7, a.stage_index + 1)}/7 • {a.stages[a.stage_index]?.label || a.stage}
-                        </span>
-                        <div className="mt-1 h-1.5 w-24 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${a.stage === "booking_live" ? "bg-[#046C4E]" : "bg-[#5720B8]"}`}
-                            style={{ width: `${Math.min(100, ((a.stage_index + 1) / 7) * 100)}%` }}
-                          />
-                        </div>
-                      </>
-                    )}
+                    <StageProgress app={a} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <PendingBadge app={a} />
@@ -1243,8 +1331,8 @@ export default function Progress() {
                   <TableCell className="whitespace-nowrap text-xs text-slate-600 lp-num">
                     {fmtDate(a.created_at)}
                   </TableCell>
-                  <TableCell className="max-w-[200px] truncate text-xs text-slate-500" title={a.reject_reason || a.pending?.note || ""}>
-                    {a.reject_reason || a.pending?.note || "-"}
+                  <TableCell className="max-w-[200px] truncate text-xs text-slate-500" title={progressStatus(a).note || ""}>
+                    {progressStatus(a).note || "-"}
                   </TableCell>
                 </TableRow>
               ))}
@@ -1275,23 +1363,10 @@ export default function Progress() {
               ]}
             >
               <div className="mt-2 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">
-                    {a.rejected ? "Status Penolakan" : `Tahap ${Math.min(7, a.stage_index + 1)} dari 7`}
-                  </span>
-                  <span className={`font-semibold ${a.rejected ? "text-red-600" : "text-[#351080]"}`}>
-                    {a.rejected ? "Ditolak Bank" : a.stages[a.stage_index]?.label}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${a.rejected ? "bg-red-500" : a.stage === "booking_live" ? "bg-[#046C4E]" : "bg-[#5720B8]"}`}
-                    style={{ width: `${Math.min(100, ((a.stage_index + 1) / 7) * 100)}%` }}
-                  />
-                </div>
-                {(a.reject_reason || a.pending?.note) && (
+                <StageProgress app={a} mobile />
+                {progressStatus(a).note && (
                   <p className="mt-1 truncate text-xs text-amber-700 bg-amber-50 rounded px-2 py-1">
-                    {a.reject_reason || a.pending?.note}
+                    {progressStatus(a).note}
                   </p>
                 )}
               </div>

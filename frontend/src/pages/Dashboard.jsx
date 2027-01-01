@@ -14,7 +14,7 @@ import { api } from "../lib/api";
 import { formatLeadContactInline, resolveLeadCityLabel } from "../components/leads/LeadContactDisplay";
 import ReferralLinkCard from "../components/leads/ReferralLinkCard";
 import { useAuth } from "../context/AuthContext";
-import { isAdmin, isPortalAdmin, fmtDateTime, rp } from "../lib/format";
+import { isAdmin, isPortalAdmin, fmtDate, fmtDateTime, pct, rp } from "../lib/format";
 import { PageHeader, CtaButton, Empty, StatusBadge, DashboardSkeleton } from "../components/common";
 import { Button } from "../components/ui/button";
 
@@ -42,28 +42,14 @@ function AdminDashboard({ d, user }) {
   const isSalesManager = user?.role === "sales_manager";
   const isBranchAdmin = user?.role === "admin_branch";
   const s = d.by_status || { baru: 0, tertarik: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
-  const fin = d.financials || {
-    monthly_target: isSalesManager ? 500000000 : 5000000000,
-    target_progress_pct: 0,
-    remaining_target: isSalesManager ? 500000000 : 5000000000,
-    pipeline_target_coverage_pct: 0,
-    total_booking_volume: 0,
-    est_gross_revenue: 0,
-    total_paid_incentives: 0,
-    net_company_profit: 0,
-    pipeline_value: 0,
-    booking_count: 0,
-    pending_claims_count: 0
-  };
-
-  const monthlyTarget = Number(fin.monthly_target || (isSalesManager ? 500000000 : 5000000000));
-  const totalBooking = Number(fin.total_booking_volume || 0);
-  const remainingTarget =
-    fin.remaining_target != null ? Number(fin.remaining_target) : Math.max(0, monthlyTarget - totalBooking);
-  const progressPct = Math.min(
-    100,
-    Math.max(0, fin.target_progress_pct ?? (monthlyTarget > 0 ? (totalBooking / monthlyTarget) * 100 : 0))
-  );
+  const fin = d.financials || {};
+  const monthlyTarget = fin.monthly_target;
+  const mtdBooking = fin.mtd_booking_volume;
+  const progressPct = fin.target_progress_pct ?? 0;
+  const margin = fin.mtd_est_gross_revenue > 0
+    ? (fin.mtd_net_company_profit / fin.mtd_est_gross_revenue) * 100
+    : null;
+  const profitColor = fin.mtd_net_company_profit < 0 ? "text-red-700" : "text-[#046C4E]";
 
   return (
     <div className="space-y-6">
@@ -80,7 +66,7 @@ function AdminDashboard({ d, user }) {
             ? `Realisasi booking, pipeline pengajuan, dan konversi tim marketing binaan ${user?.name} di cabang ${user?.branch}.`
             : isBranchAdmin
               ? "Realisasi pencairan, pengajuan aktif di bank mitra, dan kinerja tim cabang Anda."
-              : "Pantau realisasi bulanan, margin bersih, insentif terbayar, dan kinerja tim marketing."
+              : "Pantau pencairan, estimasi imbal jasa, insentif yang dibayar, dan kinerja tim marketing."
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -132,16 +118,16 @@ function AdminDashboard({ d, user }) {
                 {isSalesManager ? "Realisasi Pencairan Tim Bulan Ini" : "Realisasi Pencairan Bulan Ini"}
               </span>
               <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
-                {fin.booking_count || 0} akad selesai
+                {fin.mtd_booking_count ?? 0} akad selesai
               </span>
             </div>
 
             <div className="mt-3 flex flex-wrap items-baseline gap-3">
               <p className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#17223B] lp-num" data-testid="hero-booking-volume">
-                {rp(totalBooking)}
+                {rp(mtdBooking)}
               </p>
               <span className="rounded-md border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[#046C4E] lp-num">
-                {progressPct.toFixed(1)}% dari target
+                {pct(progressPct)} dari target
               </span>
             </div>
 
@@ -149,31 +135,34 @@ function AdminDashboard({ d, user }) {
               <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-[#351080] transition-all duration-500"
-                  style={{ width: `${progressPct}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, progressPct))}%` }}
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 lp-num">
                 <span>Rp0</span>
-                <span>Sisa target: <b className="text-[#17223B]">{rp(remainingTarget)}</b></span>
+                <span>Sisa target: <b className="text-[#17223B]">{rp(fin.remaining_target)}</b></span>
                 <span>{rp(monthlyTarget)}</span>
               </div>
+              <p className="text-xs text-slate-600">
+                {fmtDate(d.period?.mtd_start)} – {fmtDate(d.as_of_wib)} WIB · Sepanjang waktu: {rp(fin.total_booking_volume)} ({fin.booking_count} akad)
+              </p>
             </div>
           </div>
 
           <div className="lg:col-span-4 bg-[#FAF9F7] p-5 sm:p-7 flex flex-col justify-center border-t border-slate-200/80 lg:border-t-0">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-medium text-slate-600">
-                {isSalesManager ? "Pipeline Tim di Bank" : "Pipeline Proses Bank"}
+                {isSalesManager ? "Pipeline Aktif Tim" : "Pipeline Aktif"}
               </span>
               <span className="font-semibold text-[#046C4E] lp-num">
-                {fin.pipeline_target_coverage_pct || 0}% target
+                {pct(fin.pipeline_target_coverage_pct)} target
               </span>
             </div>
             <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">
               {rp(fin.pipeline_value)}
             </p>
             <p className="mt-1 text-xs text-slate-600">
-              {s.proses || 0} pengajuan sedang dalam verifikasi bank mitra.
+              {fin.pipeline_count ?? 0} pengajuan masih diproses, termasuk dari bulan sebelumnya.
             </p>
           </div>
         </div>
@@ -183,42 +172,42 @@ function AdminDashboard({ d, user }) {
           <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 border-t border-slate-200/80 bg-[#FAF9F7]/60">
             <div className="p-4 sm:px-7 sm:py-5">
               <span className="text-xs font-medium text-slate-600">
-                Gross Revenue (Fee 4%)
+                Estimasi Imbal Jasa ({pct(fin.gross_fee_rate_pct)})
               </span>
               <p className="mt-1 font-display text-lg font-bold text-[#17223B] lp-num">
-                {rp(fin.est_gross_revenue)}
+                {rp(fin.mtd_est_gross_revenue)}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Estimasi imbal jasa bruto dari bank mitra
+                Dari pencairan bulan ini
               </p>
             </div>
 
             <div className="p-4 sm:px-7 sm:py-5">
               <span className="text-xs font-medium text-slate-600">
-                Insentif Marketing (PAID)
+                Insentif Dibayar Bulan Ini
               </span>
               <p className="mt-1 font-display text-lg font-bold text-[#17223B] lp-num">
-                {rp(fin.total_paid_incentives)}
+                {rp(fin.mtd_paid_incentives)}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Klaim insentif yang sudah disetujui dan dibayar
+                Berdasarkan tanggal pembayaran klaim
               </p>
             </div>
 
             <div className="p-4 sm:px-7 sm:py-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-slate-600">
-                  Laba Bersih Operasional
+                  Estimasi Selisih Bulan Ini
                 </span>
-                <span className="text-xs font-semibold text-[#046C4E]">
-                  50% net margin
-                </span>
+                {margin != null && (
+                  <span className={`text-xs font-semibold ${profitColor}`}>Margin {pct(margin)}</span>
+                )}
               </div>
-              <p className="mt-1 font-display text-lg font-bold text-[#046C4E] lp-num">
-                {rp(fin.net_company_profit)}
+              <p className={`mt-1 font-display text-lg font-bold lp-num ${profitColor}`}>
+                {rp(fin.mtd_net_company_profit)}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Gross fee dikurangi insentif marketing
+                Imbal jasa dikurangi insentif yang dibayar
               </p>
             </div>
           </div>
@@ -229,10 +218,10 @@ function AdminDashboard({ d, user }) {
                 {isSalesManager ? "Insentif Tim Saya (PAID)" : "Insentif Cabang (PAID)"}
               </span>
               <p className="mt-1 font-display text-lg font-bold text-[#17223B] lp-num">
-                {rp(fin.total_paid_incentives)}
+                {rp(fin.mtd_paid_incentives)}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Total insentif marketing yang telah dibayar
+                Dibayar bulan ini · Sepanjang waktu: {rp(fin.total_paid_incentives)}
               </p>
             </div>
 
@@ -266,22 +255,22 @@ function AdminDashboard({ d, user }) {
       {/* Operational Throughput (4 Balanced Calm KPI Cards) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="lp-card p-5">
-          <p className="text-[13px] font-medium text-slate-600">Pipeline Aktif di Bank</p>
+          <p className="text-[13px] font-medium text-slate-600">Pipeline Aktif</p>
           <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">
             {rp(fin.pipeline_value)}
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            {s.proses} berkas dalam tahapan bank
+            {fin.pipeline_count ?? 0} pengajuan aktif, tanpa draf
           </p>
         </div>
 
         <div className="lp-card p-5">
-          <p className="text-[13px] font-medium text-slate-600">Rasio Konversi Closing</p>
+          <p className="text-[13px] font-medium text-slate-600">Leads Berstatus Berhasil</p>
           <p className="mt-2 font-display text-2xl font-bold text-[#046C4E] lp-num">
             {d.total_leads > 0 ? ((s.berhasil / d.total_leads) * 100).toFixed(0) : 0}%
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            {s.berhasil} dari {d.total_leads} leads tembus cair
+            {s.berhasil} dari {d.total_leads} leads sepanjang waktu
           </p>
         </div>
 
@@ -313,29 +302,29 @@ function AdminDashboard({ d, user }) {
       ========================================================================= */}
       <div className="grid gap-6 lg:grid-cols-3">
         <Panel
-          title="Tren Realisasi Omzet vs Insentif (6 Bulan)"
+          title="Tren Pencairan dan Insentif (6 Bulan)"
           subtitle={
             isCentral
-              ? "Evaluasi perbandingan pertumbuhan volume pembiayaan, fee kotor perusahaan, dan insentif terbayar."
-              : "Evaluasi perbandingan pertumbuhan realisasi booking dan insentif marketing yang telah terbayar."
+              ? "Pencairan, estimasi imbal jasa, dan insentif dibayar per bulan hingga hari ini (WIB)."
+              : "Pencairan dan insentif dibayar per bulan hingga hari ini (WIB)."
           }
           className="lg:col-span-2"
           testid="financial-trend-chart"
         >
           <Suspense fallback={<ChartSkeleton />}>
-            <FinancialTrendChart data={d.financial_trend} showGrossFee={isCentral} />
+            <FinancialTrendChart data={d.financial_trend} showGrossFee={isCentral} feeRatePct={fin.gross_fee_rate_pct} />
           </Suspense>
         </Panel>
 
         <Panel
           title="Portofolio Mitra Bank"
-          subtitle="Distribusi pencairan kredit berdasarkan bank rekanan."
+          subtitle="Pencairan bulan ini berdasarkan bank dan cabang (WIB)."
           testid="bank-breakdown-panel"
         >
           {d.bank_breakdown?.length ? (
             <div className="space-y-4">
               {d.bank_breakdown.map((b) => {
-                const share = totalBooking > 0 ? Math.round((b.volume / totalBooking) * 100) : 0;
+                const share = mtdBooking > 0 ? Math.round((b.volume / mtdBooking) * 100) : 0;
                 return (
                   <div key={b.name} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
@@ -346,7 +335,7 @@ function AdminDashboard({ d, user }) {
                       <div className="h-full rounded-full bg-[#351080]" style={{ width: `${share}%` }} />
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-slate-600">
-                      <span>{b.count} berkas disetujui</span>
+                      <span>{b.count} berkas cair</span>
                       <span className="lp-num">{share}% portofolio</span>
                     </div>
                   </div>
@@ -354,7 +343,7 @@ function AdminDashboard({ d, user }) {
               })}
             </div>
           ) : (
-            <Empty text="Belum ada data pencairan bank mitra" />
+            <Empty text="Belum ada pencairan bulan ini" />
           )}
 
           {d.branch_breakdown?.length > 0 && (
@@ -382,11 +371,7 @@ function AdminDashboard({ d, user }) {
             ? `Peringkat Tim Marketing Saya (${user?.name})`
             : "Peringkat Kinerja Marketing"
         }
-        subtitle={
-          isSalesManager
-            ? "Ringkasan realisasi booking, konversi closing, dan aktivitas tim marketing binaan Anda."
-            : "Ringkasan realisasi booking, rasio konversi closing, dan insentif terbayar per petugas."
-        }
+        subtitle="Pencairan dan insentif petugas aktif sepanjang waktu. Aktivitas dihitung untuk 7 hari terakhir (WIB)."
         action={
           <Link to="/pengguna" className="text-xs font-semibold text-[#351080] hover:underline flex items-center gap-1">
             Lihat Daftar Petugas <ChevronRight className="h-3.5 w-3.5" />
@@ -404,7 +389,7 @@ function AdminDashboard({ d, user }) {
                   <th className="py-3 px-3 text-center">Leads / Sim</th>
                   <th className="py-3 px-3 text-right">Realisasi Booking</th>
                   <th className="py-3 px-3 text-right">Insentif PAID</th>
-                  <th className="py-3 px-3 text-center">Rasio Closing</th>
+                  <th className="py-3 px-3 text-center">Konversi Leads</th>
                   <th className="py-3 pl-3 text-center">Status Produktivitas</th>
                 </tr>
               </thead>
@@ -538,7 +523,7 @@ function AdminDashboard({ d, user }) {
 
 function MarketingDashboard({ d, user }) {
   const s = d.by_status || { baru: 0, tertarik: 0, follow_up: 0, proses: 0, berhasil: 0, gagal: 0 };
-  const fin = d.financials || { total_booking_volume: 0, total_paid_incentives: 0, pipeline_value: 0 };
+  const fin = d.financials || {};
   const draftSims = Number(d.draft_simulations_count || 0);
   const draftApps = Number(d.draft_applications_count || 0);
 
@@ -602,21 +587,23 @@ function MarketingDashboard({ d, user }) {
       {/* Ringkasan Keuangan Marketing */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="lp-card relative overflow-hidden p-5 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#046C4E]">
-          <p className="text-[13px] font-medium text-slate-600">Total Booking Cair Saya</p>
-          <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">{rp(fin.total_booking_volume)}</p>
-          <p className="mt-1 text-xs text-slate-600">Realisasi akad pembiayaan</p>
+          <p className="text-[13px] font-medium text-slate-600">Pencairan Saya Bulan Ini</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">{rp(fin.mtd_booking_volume)}</p>
+          <p className="mt-1 text-xs text-slate-600">{pct(fin.target_progress_pct)} dari target {rp(fin.monthly_target)}</p>
+          <p className="mt-1 text-xs text-slate-600">Sepanjang waktu: {rp(fin.total_booking_volume)}</p>
         </div>
 
         <div className="lp-card relative overflow-hidden p-5 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#351080]">
-          <p className="text-[13px] font-medium text-slate-600">Insentif Saya Terbayar (PAID)</p>
-          <p className="mt-2 font-display text-2xl font-bold text-[#351080] lp-num">{rp(fin.total_paid_incentives)}</p>
-          <p className="mt-1 text-xs text-slate-600">Dana insentif sudah diterima</p>
+          <p className="text-[13px] font-medium text-slate-600">Insentif Saya Dibayar Bulan Ini</p>
+          <p className="mt-2 font-display text-2xl font-bold text-[#351080] lp-num">{rp(fin.mtd_paid_incentives)}</p>
+          <p className="mt-1 text-xs text-slate-600">Hingga {fmtDate(d.as_of_wib)} WIB</p>
+          <p className="mt-1 text-xs text-slate-600">Sepanjang waktu: {rp(fin.total_paid_incentives)}</p>
         </div>
 
         <div className="lp-card relative overflow-hidden p-5 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#17223B]">
           <p className="text-[13px] font-medium text-slate-600">Potensi Pipeline Saya</p>
           <p className="mt-2 font-display text-2xl font-bold text-[#17223B] lp-num">{rp(fin.pipeline_value)}</p>
-          <p className="mt-1 text-xs text-slate-600">Sedang diproses di bank mitra</p>
+          <p className="mt-1 text-xs text-slate-600">{fin.pipeline_count ?? 0} pengajuan aktif, termasuk dari bulan sebelumnya</p>
         </div>
       </div>
 
@@ -698,7 +685,7 @@ function MarketingDashboard({ d, user }) {
               {d.recent_activity.map((a) => (
                 <li key={a.id} className="border-l-2 border-[#351080]/30 pl-3 text-sm">
                   <p className="font-medium text-[#17223B]">{a.lead_name}</p>
-                  <p className="text-xs text-slate-600">{a.note}</p>
+                  <p className="text-xs text-slate-600">{a.note || a.notes}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">{fmtDateTime(a.created_at)}</p>
                 </li>
               ))}

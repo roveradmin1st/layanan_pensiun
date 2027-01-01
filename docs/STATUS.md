@@ -562,3 +562,19 @@ Dibangun di worktree terisolasi murni di atas baseline produksi aktif `c1af10047
 - Build `frontend/` (2618 modul) & `landing/` (1583 modul + 20 rute SSG + `404.html` + `sitemap.xml`): **LULUS**.
 - Audit Playwright 4 layar (`1366×640`, `1440×900`, `1024×768`, `390×844`): `0` gagal kontras, `0` overflow, `0` gambar rusak, `0` error hidrasi.
 - **Status VPS Hostinger:** Belum dideploy dari mesin lokal; arahan `lp-release` diserahkan ke Tim AI DevOps setelah GitHub Actions `validate.yml` (`event: push`) lulus.
+
+
+---
+
+## 21. Kandidat dashboard dan koreksi progres (1 Januari 2027 — `fix/dashboard-progress-20270101`)
+
+Basis `4af13d3` di atas `a8c3abf`. Kontrak produksi tetap `lp-production-20261109-v1`, tanpa migrasi, backfill, atau tindakan terhadap nasabah. Perhitungan bulan berjalan WIB dipisahkan dari sepanjang waktu; tren enam bulan dan pertumbuhan 30 hari memakai transaksi nyata. Imbal jasa adalah estimasi 4%; biaya PAID tetap dihitung dan hasil dapat negatif. Pengajuan batal, ditolak atau draft tidak dihitung sebagai booking aktif. Koreksi, batal, pulihkan dan hapus dummy terbatas pada Super Admin (termasuk CEO) serta Admin Ops. Tidak ada penghapusan paksa atau berantai. Lihat [kontrak](ARCHITECTURE_MAP.md) dan [serah terima VPS](HANDOFF_VPS.md).
+
+**Bukti lokal Windows sebelum push:**
+
+- `node ops/check-invariants.mjs`: lulus untuk 91 berkas sumber. Tes baru `application-delete-and-dashboard-accuracy.test.mjs`: 12/12 lulus dan terdaftar dalam `npm test`.
+- `npm.cmd --prefix backend test` satu kali: 136/137 lulus. P0-4 mencapai batas startup server disposable 25 detik sebelum pemeriksaan HTTP. Uji ulang terisolasi `node --test backend/tests/p0-core-integrity-20261124.test.mjs`: 4/4 lulus, termasuk P0-4 dalam 3,1 detik, tanpa mengubah kode atau batas waktu. Ini bukan hasil 137/137 dalam satu putaran.
+- `npm.cmd --prefix frontend run build`: lulus (`2619` modul, `vite build`).
+- `npm.cmd --prefix landing run build`: lulus (`1583` modul + `9` modul SSR, prerender 20 rute kanonis + `404.html` + `sitemap.xml`).
+- `node ops/browser-smoke.mjs --system-chromium`: **BROWSER PASSED** (`exit 0`, data sintetis, termasuk alur pembatalan, pemulihan, koreksi ke ditolak, penghapusan indikator hijau booking, dan pengecekan viewport ponsel `390x844`).
+- **Status CI & VPS:** Belum terverifikasi CI dan belum diaktifkan di VPS Hostinger sampai `validate.yml` (`event: push`) pada SHA final cabang ini lulus dan artefak `runtime-release-<SHA>` diaktifkan melalui `/usr/local/bin/lp-release`.

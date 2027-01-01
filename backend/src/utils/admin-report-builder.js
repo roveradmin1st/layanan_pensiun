@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { normalizeBranch } from "../config/branches.js";
+import { isBookingLiveApp, isCancelledApp, isDraftApp, isRejectedApp } from "./application-predicates.js";
 import { isoTimestampToWibDate, todayWibIso } from "./time-wib.js";
 
 export const PORTAL_ADMIN_ROLES = Object.freeze(["super_admin", "admin_ops", "admin_branch"]);
@@ -309,12 +310,12 @@ export function buildAdminReportData({ store, scope, reportDate, periodMode = "d
   for (const a of store?.applications || []) {
     const appBank = a.bank_key || a.bank_name || "ams2";
     if (!inScope(a.branch, appBank, a.bank_name)) continue;
-    if (a.is_draft === true) continue;
+    if (isCancelledApp(a) || isDraftApp(a)) continue;
 
     const hist = Array.isArray(a.history) ? a.history : [];
 
     // Aggregate-only live operational backlog (UU PDP compliant: no customer PII)
-    if (!a.rejected) {
+    if (!isRejectedApp(a)) {
       const pType = a.pending?.type;
       if (pType === "revisi") revisiPending += 1;
       if (pType === "pemeriksaan") verifPending += 1;
@@ -325,7 +326,7 @@ export function buildAdminReportData({ store, scope, reportDate, periodMode = "d
       if (a.stage === "akad_nasabah") akadAwaitingBooking += 1;
     } else {
       const rejInPeriod = hist.some(
-        (h) => h.action === "reject_bank" && matchesPeriod(isoTimestampToWibDate(h.at))
+        (h) => ["reject_bank", "correct_booking_rejected"].includes(h.action) && matchesPeriod(isoTimestampToWibDate(h.at))
       );
       if (rejInPeriod) rejectedInPeriod += 1;
     }
@@ -365,7 +366,7 @@ export function buildAdminReportData({ store, scope, reportDate, periodMode = "d
 
     const dBook = isoTimestampToWibDate(a.booking?.date || a.stage_data?.booking_live?.date);
     const dAkad = isoTimestampToWibDate(a.stage_data?.akad_nasabah?.date);
-    if (matchesPeriod(dBook) || matchesPeriod(dAkad)) {
+    if (!isRejectedApp(a) && ((isBookingLiveApp(a) && matchesPeriod(dBook)) || matchesPeriod(dAkad))) {
       total_akad_booking += 1;
     }
   }
