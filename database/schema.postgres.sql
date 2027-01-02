@@ -1,5 +1,12 @@
 -- ============================================================================
--- LAYANAN PENSIUNAN — ENTERPRISE POSTGRESQL DATABASE SCHEMA
+-- ⚠️ PERINGATAN UNTUK AI AGENT (LEGACY ARTIFACT — TIDAK DIPAKAI DI PRODUKSI!):
+-- Produksi Layanan Pensiunan TIDAK menggunakan PostgreSQL dan TIDAK memakai file ini!
+-- Database produksi aktual menggunakan SQLite bawaan Node 24 (`node:sqlite`) di:
+--   - `backend/src/db/database.js` (`kv_store`, `uploaded_files`, `audit_events`, `admin_daily_reports`, `admin_report_settings`)
+--   - `backend/src/db/state-schema.js` (5 role sah: `super_admin`, `admin_ops`, `admin_branch`, `sales_manager`, `marketing`)
+-- Baca `AGENTS.md` dan `docs/ARCHITECTURE_MAP.md` sebelum mengubah logika data apa pun!
+-- ============================================================================
+-- LAYANAN PENSIUNAN — ENTERPRISE POSTGRESQL DATABASE SCHEMA (ARSIP RANCANGAN AWAL)
 -- Dirancang untuk skala institusi finansial (ACID, Foreign Keys, Audit Trail)
 -- ============================================================================
 
